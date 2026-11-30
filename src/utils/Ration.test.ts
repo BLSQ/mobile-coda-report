@@ -329,6 +329,29 @@ describe('several rations given at one visit', () => {
         ]);
     });
 
+    it('reads a repeated ration off _<type>_packets_rep before _sachets_rep', () => {
+        expect(
+            rationsOf(
+                form('wfp_coda_pbwg_assistance_followup', {
+                    ration_repeat: JSON.stringify([
+                        // As saved: 4 weeks, but 2 packets given.
+                        { ration: 'wsb', _sachets_rep: '4', _wsb_packets_rep: '2' },
+                        // A manual quantity without _<type>_packets_rep.
+                        { ration: 'wsbp', _sachets_rep: '40', manual_quantity: '20' },
+                        { ration: 'rusf', _sachets_rep: '-5.57', quantity_manual: '14' },
+                        // Nothing but _sachets_rep left.
+                        { ration: 'rutf', _sachets_rep: '35' },
+                    ]),
+                }),
+            ),
+        ).toEqual([
+            { type: 'wsb', quantity: 2 },
+            { type: 'wsbp', quantity: 20 },
+            { type: 'rusf', quantity: 14 },
+            { type: 'rutf', quantity: 35 },
+        ]);
+    });
+
     it('ignores a ration_repeat it cannot read', () => {
         expect(
             rationsOf(

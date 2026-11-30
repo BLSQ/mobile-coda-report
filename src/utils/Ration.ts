@@ -94,8 +94,10 @@ const toQuantity = (value: any): number => {
 };
 
 // The rations of the ration_repeat group, filled once per ration given: its
-// type in `ration`, its quantity in _<type>_packets_rep (e.g.
-// _wsb_packets_rep), or the sachets it comes to.
+// type in `ration`, its quantity in _<type>_packets_rep
+// (e.g. _wsb_packets_rep). Failing that, the quantity typed in,
+// and only then _sachets_rep: on the follow up
+// forms it counts weeks, not packets, for WSB.
 const repeatedRationsOf = (visit: any): Ration[] => {
     let repeat = visit?.values?.ration_repeat;
     if (typeof repeat === 'string') {
@@ -112,8 +114,9 @@ const repeatedRationsOf = (visit: any): Ration[] => {
             const type = `${item.ration}`.trim();
             const quantity = [
                 item[`_${type}_packets_rep`],
-                item._sachets_rep,
                 item.manual_quantity,
+                item.quantity_manual,
+                item._sachets_rep,
             ].find(isFilled);
             return { type, quantity: toQuantity(quantity) };
         });
