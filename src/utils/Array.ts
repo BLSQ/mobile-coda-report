@@ -174,8 +174,6 @@ const categoryDictionary = (key: string) => {
         csb1: 'CSB+ and Veg oil',
         csb2: 'CSB++',
         lndf: 'Local Nutrient Dense Food (e.g. Tom Brown)',
-        RUSF: 'RUSF',
-        'CSB++': 'CSB++',
         child_waste: 'Wasted child',
         child_wasted: 'Wasted child',
         returned_from_sc: 'Transfer in from SC',
