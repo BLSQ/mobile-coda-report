@@ -5,11 +5,15 @@ import {
     isStepLinkedToProgram,
     isStepWithoutProgram,
     filterStepsInPeriod,
+    dayInPeriod,
     entitiesByStatus,
     visitsDataByStatus,
+    visitsDataByExitReason,
+    exitReasonOf,
     isChecked,
     nextVisitDateOf,
-    visitIntervalOf,
+    programIntervalOf,
+    secondVisitDateOf,
 } from './Filter';
 import { timeStampToDate } from './DateFormatter';
 import { keyBy, orderBy, uniqBy } from 'lodash';
@@ -29,10 +33,13 @@ const entitiesWithVisits = (
     startDate: Date,
     endDate: Date,
 ) => {
-    return entities.map(entity => {
-        const visits = filterStepsInPeriod(entity.visits, startDate, endDate);
-        return { ...entity, visits: visits };
-    });
+    // Every visit is kept besides: a visit before the period can show a
+    // beneficiary came back after a missed visit (see defaulterCases).
+    return entities.map(entity => ({
+        ...entity,
+        visits: filterStepsInPeriod(entity.visits, startDate, endDate),
+        allVisits: entity.allVisits ?? entity.visits,
+    }));
 };
 
 const filterDataOnProgram = (
@@ -140,11 +147,11 @@ const categoryWithData = (
                 // distinct from every other program's cured/death/
                 // defaulter/non_respondent shape above — rendered via
                 // BsfpPbwgDischargeSummary, not the generic Summary().
-                const rowsByValue = (rows: Array<[string, any, string]>) =>
-                    rows.map(([field, value, label]) =>
+                const rowsByValue = (rows: Array<[string, string]>) =>
+                    rows.map(([reason, label]) =>
                         admissionByStatus(
                             entityType,
-                            visitsDataByStatus(entities, field, value),
+                            visitsDataByExitReason(entities, reason),
                             category,
                             label,
                             program,
@@ -156,7 +163,7 @@ const categoryWithData = (
                         'dismissed_due_to_cheating',
                         'voluntary',
                         'other',
-                    ].map(reason => ['reason_not_continue', reason, reason]),
+                    ].map(reason => [reason, reason]),
                 );
                 break;
             }
@@ -177,11 +184,7 @@ const categoryWithData = (
                     .map((entity: any) => entity?.exit);
             const allAbsentes = exitsOfType('absentees');
             const defaulted = exitsOfType('defaulters');
-            const deathCases = visitsDataByStatus(
-                entities,
-                'reason_not_continue',
-                'death',
-            );
+            const deathCases = visitsDataByExitReason(entities, 'death');
             const non_respondent = visitsDataByStatus(
                 entities,
                 'non_respondent__int__',
@@ -228,21 +231,19 @@ const categoryWithData = (
             break;
 
         case 'Other Exits':
-            const withdrawal = visitsDataByStatus(
+            const withdrawal = visitsDataByExitReason(
                 entities,
-                'reason_not_continue',
                 'voluntarywithdrawal',
             );
-            const dismissal = visitsDataByStatus(
+            const dismissal = visitsDataByExitReason(
                 entities,
-                'reason_not_continue',
                 'dismissalduetocheating',
             );
-            const transferredout = visitsDataByStatus(
+            const transferredout = visitsDataByExitReason(
                 entities,
-                'reason_not_continue',
                 'transferredout',
             );
+            const otherExits = visitsDataByExitReason(entities, 'other');
 
             mainData[category] = [
                 admissionByStatus(
@@ -264,6 +265,13 @@ const categoryWithData = (
                     transferredout,
                     category,
                     'transferredout',
+                    program,
+                ),
+                admissionByStatus(
+                    entityType,
+                    otherExits,
+                    category,
+                    'other',
                     program,
                 ),
             ];
@@ -510,9 +518,7 @@ const visitsDoneInPeriod = (
     startDate: Date,
     endDate: Date,
 ) => {
-    const startPeriod = timeStampToDate(startDate.toISOString());
-    const endPeriod = timeStampToDate(endDate.toISOString());
-    const inPeriod = (day: string) => startPeriod <= day && day <= endPeriod;
+    const inPeriod = dayInPeriod(startDate, endDate);
     return entities.map(entity => ({
         ...entity,
         visits: entity.visits.filter(
@@ -618,16 +624,16 @@ const followUpData = (
     }
     let beneficiariesAdmissions = entities
         ?.map(entity => {
-            let visits = orderBy(
-                entity?.visits,
-                ['createdAt'],
-                ['asc'],
-            )?.filter((visit: any) => forms.includes(visit?.formFormId));
-            let visitsCounter = visits.length;
+            const ofForms = (visits: Array<any>) =>
+                orderBy(visits, ['createdAt'], ['asc']).filter((visit: any) =>
+                    forms.includes(visit?.formFormId),
+                );
+            const visits = ofForms(entity?.visits);
             return {
                 ...entity,
                 visits: visits,
-                visitsNumber: visitsCounter,
+                allVisits: entity?.allVisits && ofForms(entity.allVisits),
+                visitsNumber: visits.length,
                 status: status,
             };
         })
@@ -833,134 +839,152 @@ const visitDayOf = (visit: any) =>
             visit?.createdAt,
     );
 
-// `days` after a day given by timeStampToDate (midnight UTC).
-const addDays = (day: string, days: number) =>
-    new Date(Date.parse(day) + days * 24 * 3600 * 1000).toISOString();
+// The forms recording a beneficiary's visit (measured, then assisted).
+const anthropometricForms = () => [
+    'Anthropometric visit child',
+    'anthropometric_admission',
+    'anthropometric_admission_otp',
+    'anthropometric_second_visit_tsfp',
+    'anthropometric_second_visit_otp',
+    'ng_pbwg_anthropometric',
+    'wfp_coda_pbwg_followup_anthro',
+    'wfp_coda_pbwg_luctating_followup_anthro',
+    'wfp_coda_pbwg_anthropometric',
+    'Anthropometric visit child_U6',
+    'child_antropometric_followUp_tsfp_2',
+    ...(countryConfig.eRegisterVisitForms ?? []),
+];
+const assistanceForms = () => [
+    'child_assistance_admission',
+    'assistance_admission_otp',
+    'child_assistance_2nd_visit_tsfp',
+    'assistance_admission_2nd_visit_otp',
+    'ng_pbwg_assistance',
+    'wfp_coda_pbwg_assistance_followup',
+    'wfp_coda_pbwg_assistance',
+    'child_assistance_admission_2_u6',
+    'child_assistance_follow_up_2',
+    ...(countryConfig.eRegisterVisitForms ?? []),
+];
 
+// A planned day is missed once it is over, or from 17:00 on that day.
+const isMissed = (day: string) => {
+    const today = timeStampToDate(new Date());
+    return (
+        day !== '' &&
+        (today > day || (today === day && new Date().getHours() >= 17))
+    );
+};
+
+const ABSENT = 1;
+const DEFAULTER = 2;
+
+// The visit a beneficiary missed that counts in the period, with its day:
+// the one planned last (absent), or the one after it too (defaulter, TSFP
+// and OTP only), even when the first was missed in an earlier period.
+// Any visit measured on or after the planned day, even late, is the
+// beneficiary coming back.
+const missedVisitOf = (
+    lastPlanned: any,
+    measured: Array<any>,
+    program: string,
+    inPeriod: (day: string) => boolean,
+): { counter: number; day: string } | null => {
+    const nextVisitDate = lastPlanned ? nextVisitDateOf(lastPlanned) : '';
+    const cameBack = measured.some(
+        (visit: any) => visitDayOf(visit) >= nextVisitDate,
+    );
+    if (cameBack || !isMissed(nextVisitDate)) {
+        return null;
+    }
+    const secondVisitDate =
+        programIntervalOf(program) > 0
+            ? secondVisitDateOf(lastPlanned, program)
+            : '';
+    if (isMissed(secondVisitDate) && inPeriod(secondVisitDate)) {
+        return { counter: DEFAULTER, day: secondVisitDate };
+    }
+    return inPeriod(nextVisitDate)
+        ? { counter: ABSENT, day: nextVisitDate }
+        : null;
+};
+
+// The absentees (counter ABSENT) and defaulters (counter DEFAULTER) of a
+// period.
 const defaulterCases = (
     entities: Array<any>,
     startDate: Date,
     endDate: Date,
     program: string,
 ) => {
-    let startPeriod = timeStampToDate(startDate.toISOString());
-    let endPeriod = timeStampToDate(endDate.toISOString());
-    const anthropometricForms = [
-        'Anthropometric visit child',
-        'anthropometric_admission',
-        'anthropometric_admission_otp',
-        'anthropometric_second_visit_tsfp',
-        'anthropometric_second_visit_otp',
-        'ng_pbwg_anthropometric',
-        'wfp_coda_pbwg_followup_anthro',
-        'wfp_coda_pbwg_luctating_followup_anthro',
-        'wfp_coda_pbwg_anthropometric',
-        'Anthropometric visit child_U6',
-        'child_antropometric_followUp_tsfp_2',
-        ...(countryConfig.eRegisterVisitForms ?? []),
-    ];
-    const assistanceForms = [
-        'child_assistance_admission',
-        'assistance_admission_otp',
-        'child_assistance_2nd_visit_tsfp',
-        'assistance_admission_2nd_visit_otp',
-        'ng_pbwg_assistance',
-        'wfp_coda_pbwg_assistance_followup',
-        'wfp_coda_pbwg_assistance',
-        'child_assistance_admission_2_u6',
-        'child_assistance_follow_up_2',
-        ...(countryConfig.eRegisterVisitForms ?? []),
-    ];
-    const today = timeStampToDate(new Date());
-    // A planned day is missed once it is over, or from 17:00 on that day.
-    const isOver = (day: string) =>
-        today > day || (today === day && new Date().getHours() >= 17);
+    const inPeriod = dayInPeriod(startDate, endDate);
+    const endPeriod = timeStampToDate(endDate.toISOString());
+    const ofForms = (visits: Array<any>, forms: Array<string>) =>
+        visits.filter((visit: any) => forms.includes(visit?.formFormId));
 
-    let rows = entities.map(entity => {
-        const assistanceVisits = orderBy(
-            entity.visits,
+    return entities.flatMap(entity => {
+        // Every visit up to the end of the period, not only the period's: a
+        // visit before it can show the beneficiary came back after the
+        // first missed visit.
+        const visits = orderBy(
+            entity.allVisits ?? entity.visits,
             ['createdAt'],
             ['asc'],
-        ).filter((visit: any) => assistanceForms.includes(visit?.formFormId));
-        //Keep only 1 assistance by form and date
-        const assistanceVisitsByDate = uniqBy(
-            assistanceVisits,
+        ).filter(
+            (visit: any) => timeStampToDate(visit?.createdAt) <= endPeriod,
+        );
+        // Keep only 1 assistance by form and date.
+        const assistances = uniqBy(
+            ofForms(visits, assistanceForms()),
             (visit: any) => `${visit?.formFormId}|${visit?.createdAt}`,
         );
-        const anthropometricVisits = orderBy(
-            entity.visits,
-            ['createdAt'],
-            ['asc'],
-        ).filter((visit: any) => {
-            return anthropometricForms.includes(visit?.formFormId);
-        });
-
+        const anthropometrics = ofForms(visits, anthropometricForms());
         // Only the latest visit planned counts: a later assistance visit
         // proves the beneficiary came to the ones planned before it.
-        const lastPlanned = [...assistanceVisitsByDate]
+        const lastPlanned = [...assistances]
             .reverse()
             .find((visit: any) => nextVisitDateOf(visit) !== '');
-        const nextVisitDate = lastPlanned ? nextVisitDateOf(lastPlanned) : '';
-
-        // Any anthropometric visit on or after the planned day, even late,
-        // is the beneficiary coming back.
-        const cameBack = anthropometricVisits.some(
-            (visit: any) => visitDayOf(visit) >= nextVisitDate,
+        // A beneficiary who left the program (e.g. death, transferred out)
+        // on or after the visit planned last misses no visit.
+        const hasLeft = visits.some(
+            (visit: any) =>
+                exitReasonOf(visit?.values) !== '' &&
+                (!lastPlanned || visitDayOf(visit) >= visitDayOf(lastPlanned)),
         );
-
-        let counter = 0;
-        let lastVisitDate: string | null = null;
-        if (
-            nextVisitDate !== '' &&
-            startPeriod <= nextVisitDate &&
-            endPeriod >= nextVisitDate &&
-            !cameBack &&
-            isOver(nextVisitDate)
-        ) {
-            // Missed the planned visit: absent, the day of that visit.
-            counter = 1;
-            lastVisitDate = nextVisitDate;
-            // Missed the one after too: defaulter. Only TSFP and OTP
-            // beneficiaries default; the interval between visits is the one
-            // planned, or the programme's when the form doesn't give it.
-            const interval = program.includes('OTP')
-                ? 7
-                : program.includes('TSFP')
-                ? 14
-                : null;
-            if (interval != null) {
-                const secondVisitDate = addDays(
-                    nextVisitDate,
-                    visitIntervalOf(lastPlanned) || interval,
-                );
-                if (
-                    startPeriod <= secondVisitDate &&
-                    endPeriod >= secondVisitDate &&
-                    isOver(secondVisitDate)
-                ) {
-                    counter = 2;
-                    lastVisitDate = secondVisitDate;
-                }
-            }
+        if (hasLeft) {
+            return [];
         }
-        return {
-            ...entity,
-            assistances: assistanceVisitsByDate,
-            anthropometrics: anthropometricVisits,
-            counter: counter,
-            dischargeDate: lastVisitDate,
-            exitDate: lastVisitDate,
-            // The weight the last assistance form carries over (children),
-            // or the one last measured (the PBWG assistance forms have none).
-            exitWeight:
-                assistanceVisitsByDate[assistanceVisitsByDate.length - 1]
-                    ?.values?.previous_weight_kgs__decimal__ ??
-                anthropometricVisits[anthropometricVisits.length - 1]?.values
-                    ?.weight_kgs,
-            status: counter === 1 ? 'absentees' : entity?.status,
-        };
+
+        const missed = missedVisitOf(
+            lastPlanned,
+            anthropometrics,
+            program,
+            inPeriod,
+        );
+        if (!missed) {
+            return [];
+        }
+        return [
+            {
+                ...entity,
+                assistances,
+                anthropometrics,
+                counter: missed.counter,
+                dischargeDate: missed.day,
+                exitDate: missed.day,
+                // The weight the last assistance form carries over
+                // (children), or the one last measured (the PBWG assistance
+                // forms have none).
+                exitWeight:
+                    assistances[assistances.length - 1]?.values
+                        ?.previous_weight_kgs__decimal__ ??
+                    anthropometrics[anthropometrics.length - 1]?.values
+                        ?.weight_kgs,
+                status:
+                    missed.counter === ABSENT ? 'absentees' : entity?.status,
+            },
+        ];
     });
-    return rows.filter(row => row.counter > 0);
 };
 
 const agregatedBeneficiaryFolloWup = (
@@ -1091,6 +1115,9 @@ export {
     assistanceDataByCategory,
     visitsLinkedToForms,
     defaulterCases,
+    anthropometricForms,
+    ABSENT,
+    DEFAULTER,
     agregatedBeneficiaryFolloWup,
     categoryWithData,
     isReferredToSc,

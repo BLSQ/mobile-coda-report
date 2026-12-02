@@ -188,6 +188,7 @@ const categoryDictionary = (key: string) => {
         weight_loss_2_visits_or_no_weight_gain_in_3_visits__int__:
             'Failure to gain weight',
         dismissedduetocheating: 'Dismissals due to cheating',
+        dismissalduetocheating: 'Dismissals due to cheating',
         transferred_to_otp: 'Referrals to OTP',
         transferred_to_tsfp: 'Transfers to TSFP/Cured',
         referred_for_medical_examination: 'Medical transfers',

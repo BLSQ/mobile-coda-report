@@ -2,6 +2,9 @@ import { sumByAge, sumByAgeOnField, groupBy, getBeneficiaryAge } from './Array';
 import {
     visitsDataByValuesList,
     visitsDataByStatus,
+    visitsDataByExitReason,
+    visitsDataNotContinuing,
+    exitReasonOf,
     isChecked,
     stepsLinkedToProgram,
 } from './Filter';
@@ -10,6 +13,9 @@ import {
     followUpData,
     visitsLinkedToForms,
     defaulterCases,
+    anthropometricForms,
+    ABSENT,
+    DEFAULTER,
     isReferredToSc,
     isTransferredToTsfp,
     isTransferredToOtp,
@@ -425,34 +431,20 @@ const eRegister = (
     );
     let defaulters = followUpData(entities, program, 'defaulters', entityType);
 
-    let entitiesToDefaults = defaulterCases(
-        defaulters,
-        startDate,
-        endDate,
-        program,
+    const missedVisits = keyBy(
+        defaulterCases(defaulters, startDate, endDate, program),
+        'id',
     );
-    const deaths = visitsDataByStatus(entities, 'reason_not_continue', 'death');
+    const missedVisitOf = (id: string, counter: number) =>
+        missedVisits[id]?.counter === counter ? missedVisits[id] : undefined;
+    const deaths = visitsDataByExitReason(entities, 'death');
+    const notContinuing = visitsDataNotContinuing(entities);
     const nonRespondents = visitsDataByStatus(
         entities,
         'non_respondent__int__',
         1,
     );
     const cured = visitsDataByStatus(initialData, 'cured__bool__', true);
-
-    const anthropometricForms = [
-        'Anthropometric visit child',
-        'anthropometric_admission',
-        'anthropometric_admission_otp',
-        'anthropometric_second_visit_tsfp',
-        'anthropometric_second_visit_otp',
-        'ng_pbwg_anthropometric',
-        'wfp_coda_pbwg_followup_anthro',
-        'wfp_coda_pbwg_luctating_followup_anthro',
-        'wfp_coda_pbwg_anthropometric',
-        'Anthropometric visit child_U6',
-        'child_antropometric_followUp_tsfp_2',
-        ...(countryConfig.eRegisterVisitForms ?? []),
-    ];
 
     // The assistance visits of the period, as counted in the main report's
     // Ration table.
@@ -478,12 +470,8 @@ const eRegister = (
             non_respondent: nonRespondents.find(
                 (current_entity: any) => current_entity.id === entity.id,
             ),
-            defaulters: entitiesToDefaults
-                .filter(entity => entity?.counter > 1)
-                .find((current_entity: any) => current_entity.id === entity.id),
-            absentees: entitiesToDefaults
-                .filter(entity => entity?.counter === 1)
-                .find((current_entity: any) => current_entity.id === entity.id),
+            defaulters: missedVisitOf(entity.id, DEFAULTER),
+            absentees: missedVisitOf(entity.id, ABSENT),
             death: deaths.find(
                 (current_entity: any) => current_entity.id === entity.id,
             ),
@@ -508,6 +496,21 @@ const eRegister = (
         if (program?.includes('OTP')) {
             discharges.transfer_to_tsfp = transferVisit('transfer_to_tsfp');
         }
+        // Not continuing in the program (e.g. transferred out, other): the
+        // reason of the last such visit is the exit.
+        const leaving = notContinuing.find(
+            (current_entity: any) => current_entity.id === entity.id,
+        );
+        const leavingVisit = leaving?.visits[leaving.visits.length - 1];
+        const notContinuingReason = exitReasonOf(leavingVisit?.values);
+        if (notContinuingReason) {
+            discharges[notContinuingReason] = {
+                exitDate:
+                    leavingVisit?.values?._visit_date ??
+                    leavingVisit?.values?.visit_date ??
+                    leavingVisit?.createdAt,
+            };
+        }
         const exitType = discharges.death
             ? 'death'
             : discharges.cured
@@ -516,6 +519,8 @@ const eRegister = (
             ? 'transfer_to_otp'
             : discharges.transfer_to_tsfp
             ? 'transfer_to_tsfp'
+            : notContinuingReason
+            ? notContinuingReason
             : discharges.non_respondent
             ? 'non_respondent'
             : discharges.defaulters
@@ -538,7 +543,7 @@ const eRegister = (
             startDate,
             endDate,
             entity?.visits,
-            anthropometricForms,
+            anthropometricForms(),
             program,
         );
         const assistanceVisits = assistancesById[entity.id]?.visits ?? [];
