@@ -199,7 +199,7 @@ const categoryDictionary = (key: string) => {
         referral_to_sc_itp: 'Referral to SC',
         transfer_to_otp: 'Referral to OTP',
         transfer_to_tsfp: 'Referral to TSFP',
-        breastfeeding: 'Lactating',
+        breastfeeding: 'Breastfeeding',
         pregnant: 'Pregnant',
         returnee: 'Returnee',
         muac: 'MUAC',
