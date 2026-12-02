@@ -6,6 +6,7 @@ interface Entity {
     readonly entityTypeName: string;
     readonly profile?: Form;
     readonly visits: Array<Form>;
+    readonly allVisits?: Array<Form>;
 }
 
 export default Entity;

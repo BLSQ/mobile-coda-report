@@ -100,7 +100,7 @@ const assistanceFoodItemForms = [
 ];
 
 const admissionTypesByCategory: Record<string, string[]> = {
-    'Follow Ups': ['Total Follow up'],
+    'Follow Ups': ['Total Follow ups'],
     'New admissions': ['new_case', 'readmission_as_non_respondent', 'relapse'],
     'Old cases': [
         'returned_defaulter',
@@ -114,12 +114,13 @@ const admissionTypesByCategory: Record<string, string[]> = {
         'dismissedduetocheating',
         'transfer_to_sc_itp',
         'transferred_out',
+        'other',
     ],
     Total: ['Total Admissions', 'Follow Ups'],
 };
 
 const pbwgAdmissionTypesByCategory: Record<string, string[]> = {
-    'Follow Ups': ['Total Follow up'],
+    'Follow Ups': ['Total Follow ups'],
     'New admissions': ['new_case', 'readmission_as_non_respondent', 'relapse'],
     'Old cases': [
         'returned_defaulter',
@@ -128,7 +129,12 @@ const pbwgAdmissionTypesByCategory: Record<string, string[]> = {
         'returned_from_sc',
     ],
     Discharges: ['cured', 'death', 'defaulter', 'non_respondent__int__'],
-    'Other Exits': ['transferred_out', 'voluntary_withdrawal', 'dismissal'],
+    'Other Exits': [
+        'transferred_out',
+        'voluntary_withdrawal',
+        'dismissal',
+        'other',
+    ],
     Total: ['Total Admissions', 'Follow Ups'],
 };
 
