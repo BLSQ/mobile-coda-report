@@ -163,6 +163,9 @@ const assistanceFoodItemForms = [
     'wfp_coda_pbwg_assistance_followup',
     'nsep_child_followup_visit',
     'nsep_child_visit',
+    'wfp_coda_medical_visit_PBWG',
+    'wfp_coda_pbwg_assistance',
+    'Child Medical Admission_2_u6',
 ];
 
 // Unlike South Sudan, Bangladesh doesn't use different formFormIds per
@@ -214,8 +217,6 @@ const nsepFollowupForms = ['nsep_child_followup_visit'];
 const nsepAssistanceForms = [
     'nsep_child_visit_assistance',
     'nsep_child_followup_visit_assistance',
-    'bsfp_child_visit',
-    'bsfp_child_followup_visit',
 ];
 
 const formsByCategory: Record<string, Record<string, string[]>> = {
@@ -251,14 +252,10 @@ const formsByCategory: Record<string, Record<string, string[]>> = {
     },
     // The medical forms also give rations, besides the assistance forms.
     rationGiven: {
-        TSFP: childUnder5AssistanceForms.concat(childUnder5MedicalForms),
-        OTP: childUnder5AssistanceForms.concat(childUnder5MedicalForms),
-        BSFP: bsfpAdmissionForms.concat(
-            bsfpFollowupForms.concat(bsfpAssistanceForms),
-        ),
-        NSEP: nsepAdmissionForms.concat(
-            nsepFollowupForms.concat(nsepAssistanceForms),
-        ),
+        TSFP: childUnder5AssistanceForms,
+        OTP: childUnder5AssistanceForms,
+        BSFP: bsfpAssistanceForms,
+        NSEP: nsepAssistanceForms
     },
     medicals: { TSFP: childUnder5MedicalForms, OTP: childUnder5MedicalForms },
 };
