@@ -116,22 +116,44 @@ const dayInPeriod = (startDate: Date, endDate: Date) => {
 };
 
 // Keeps the visits of the period, and those planning the next visit or the
-// one after it in the period (to find its absentees and defaulters).
+// one after it in the period (to find its absentees and defaulters). The
+// visit planned last by the end of the period is kept too while the next
+// visit it planned is due by then but not the one after it: the
+// beneficiary may still be absent at the end of the period, even when the
+// visit was missed in an earlier one.
 const filterStepsInPeriod = (
     steps: Array<Form>,
     startDate: Date,
     endDate: Date,
 ) => {
     const inPeriod = dayInPeriod(startDate, endDate);
-    return orderBy(steps, ['createdAt'], ['asc']).filter((step: any) =>
-        [
-            timeStampToDate(step?.createdAt),
-            timeStampToDate(
-                step?.values?._visit_date || step?.values?.visit_date,
-            ),
-            nextVisitDateOf(step),
-            secondVisitDateOf(step),
-        ].some(inPeriod),
+    const endPeriod = timeStampToDate(endDate?.toISOString());
+    const ordered = orderBy(steps, ['createdAt'], ['asc']);
+    const lastPlanned = ordered
+        .filter(
+            (step: any) =>
+                timeStampToDate(step?.createdAt) <= endPeriod &&
+                nextVisitDateOf(step) !== '',
+        )
+        .pop();
+    const mayStillBeAbsent = (step: any) => {
+        const secondVisitDate = secondVisitDateOf(step);
+        return (
+            step === lastPlanned &&
+            nextVisitDateOf(step) <= endPeriod &&
+            (secondVisitDate === '' || endPeriod < secondVisitDate)
+        );
+    };
+    return ordered.filter(
+        (step: any) =>
+            [
+                timeStampToDate(step?.createdAt),
+                timeStampToDate(
+                    step?.values?._visit_date || step?.values?.visit_date,
+                ),
+                nextVisitDateOf(step),
+                secondVisitDateOf(step),
+            ].some(inPeriod) || mayStillBeAbsent(step),
     );
 };
 

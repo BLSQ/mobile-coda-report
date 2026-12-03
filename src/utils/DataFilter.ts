@@ -880,15 +880,18 @@ const ABSENT = 1;
 const DEFAULTER = 2;
 
 // The visit a beneficiary missed that counts in the period, with its day:
-// the one planned last (absent), or the one after it too (defaulter, TSFP
-// and OTP only), even when the first was missed in an earlier period.
-// Any visit measured on or after the planned day, even late, is the
-// beneficiary coming back.
+// the one after the visit planned last too, missed in the period
+// (defaulter, TSFP and OTP only), or else the one planned last, missed by
+// the end of the period, even in an earlier one (absent: still absent at
+// the end of the period, until the next visit is missed too). Any visit
+// measured on or after the planned day, even late, is the beneficiary
+// coming back.
 const missedVisitOf = (
     lastPlanned: any,
     measured: Array<any>,
     program: string,
     inPeriod: (day: string) => boolean,
+    endPeriod: string,
 ): { counter: number; day: string } | null => {
     const nextVisitDate = lastPlanned ? nextVisitDateOf(lastPlanned) : '';
     const cameBack = measured.some(
@@ -904,7 +907,9 @@ const missedVisitOf = (
     if (isMissed(secondVisitDate) && inPeriod(secondVisitDate)) {
         return { counter: DEFAULTER, day: secondVisitDate };
     }
-    return inPeriod(nextVisitDate)
+    const defaultedBefore =
+        isMissed(secondVisitDate) && secondVisitDate <= endPeriod;
+    return nextVisitDate <= endPeriod && !defaultedBefore
         ? { counter: ABSENT, day: nextVisitDate }
         : null;
 };
@@ -960,6 +965,7 @@ const defaulterCases = (
             anthropometrics,
             program,
             inPeriod,
+            endPeriod,
         );
         if (!missed) {
             return [];
