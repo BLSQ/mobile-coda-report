@@ -92,9 +92,9 @@ const defaultEmptyDataByCategory = (
 const categoryDictionary = (key: string) => {
     let keyValues: any = {
         new_case: 'New case',
-        new_case_MUAC: 'New admission (MUAC <11.5 cm)',
-        new_case_WHZ: 'New admission (WHZ scores <-3SD)',
-        new_case_MUAC_WHZ: 'New admission (Both WHZ and MUAC)',
+        new_case_MUAC: 'New admission (MUAC 11.5-12.5 cm)/New case',
+        new_case_WHZ: 'New admission (WHZ scores ≥-3SD-<-2SD)/New case',
+        new_case_MUAC_WHZ: 'New admission (Both WHZ and MUAC)/New case',
         new_case_OEDEMA: 'New admission (Oedema + or ++)',
         referred_from_other_otp: 'Referred from other OTP by',
         referred_from_other_tsfp: 'Referred from other TSFP by',
