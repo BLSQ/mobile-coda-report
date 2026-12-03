@@ -342,6 +342,17 @@ describe('defaulters of a period, wherever the first missed visit fell', () => {
             });
         });
 
+        it('is still absent after the missed visit, until the visit after it', () => {
+            expect(
+                reports(woman(physiology), '2025-10-26', '2025-11-07'),
+            ).toEqual({
+                eRegister: 'absentees 2025-10-25',
+                followUp: ['absentees'],
+                absentees: counted,
+                defaulters: [0, 0],
+            });
+        });
+
         it('defaults in November, though she missed her first visit in October', () => {
             expect(
                 reports(woman(physiology), '2025-11-01', '2025-11-30'),

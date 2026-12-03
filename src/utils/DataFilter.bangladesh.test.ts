@@ -1,4 +1,4 @@
-import { defaulterCases } from './DataFilter';
+import { defaulterCases, entitiesWithVisits } from './DataFilter';
 import { eRegister } from './DataByCategory';
 import { reportConfig } from '../config/reportConfig';
 
@@ -209,5 +209,78 @@ describe('BSFP PBWG eRegister admission type', () => {
             'BSFP',
         );
         expect(beneficiary.admissionType).toBe('new_case');
+    });
+});
+
+// Like entity 5702 (QA Bangladesh): a TSFP child seen on 5 Sep, planned back
+// on 19 Sep (then 3 Oct), who never came back.
+describe('TSFP child still absent after the missed visit', () => {
+    const at = (formFormId: string, date: string, values: any = {}) => ({
+        formFormId,
+        createdAt: `${date}T16:00:00.000Z`,
+        values: { program: 'TSFP', ...values },
+    });
+    const child: any = {
+        id: 'child',
+        entityTypeName: 'Child Under 5',
+        profile: { createdAt: '2026-07-25T15:00:00.000Z', values: {} },
+        visits: [
+            at('Anthropometric visit child_U6', '2026-07-25', {
+                _visit_date: '2026-07-25T00:00:00.000+02:00',
+                admission_type: 'new_case_WHZ',
+            }),
+            at('child_assistance_admission_2_u6', '2026-07-25', {
+                new_next_visit__date__: '2026-08-08T00:00:00.000+02:00',
+                number_of_days__int__: '14',
+            }),
+            ...['2026-08-08', '2026-08-22', '2026-09-05'].flatMap(
+                (date, index, dates) => [
+                    at('child_antropometric_followUp_tsfp_2', date, {
+                        visit_date: date,
+                    }),
+                    at('child_assistance_follow_up_2', date, {
+                        new_next_visit__date__: `${
+                            dates[index + 1] ?? '2026-09-19'
+                        }T00:00:00.000+02:00`,
+                        number_of_days__int__: '14',
+                    }),
+                ],
+            ),
+        ],
+    };
+    const exitOf = (start: string, end: string) => {
+        const startDate = new Date(`${start}T00:00:00`);
+        const endDate = new Date(`${end}T23:59:59`);
+        const [register] = eRegister(
+            entitiesWithVisits([child], startDate, endDate),
+            'TSFP',
+            startDate,
+            endDate,
+            'Child Under 5',
+        );
+        return register?.exit_type
+            ? `${register.exit_type} ${register.exitDate.slice(0, 10)}`
+            : '';
+    };
+
+    it.each([
+        ['on the day of the missed visit', '2026-09-19', '2026-09-19'],
+        ['the day after it', '2026-09-20', '2026-09-20'],
+        ['until the day before the visit after it', '2026-10-02', '2026-10-02'],
+        ['over a period ending before the visit after it', '2026-09-25', '2026-10-01'],
+    ])('is absent %s', (_, start, end) => {
+        expect(exitOf(start, end)).toBe('absentees 2026-09-19');
+    });
+
+    it('defaults on the day of the visit after it', () => {
+        expect(exitOf('2026-10-03', '2026-10-03')).toBe('defaulters 2026-10-03');
+    });
+
+    it('is not counted once defaulted in an earlier period', () => {
+        expect(exitOf('2026-10-10', '2026-10-10')).toBe('');
+    });
+
+    it('is not absent before the missed visit', () => {
+        expect(exitOf('2026-09-18', '2026-09-18')).toBe('');
     });
 });
