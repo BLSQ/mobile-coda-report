@@ -2,6 +2,7 @@ import { sumByAge, sumByAgeOnField, groupBy, getBeneficiaryAge } from './Array';
 import {
     visitsDataByValuesList,
     visitsDataByStatus,
+    visitsDataCured,
     visitsDataByExitReason,
     visitsDataNotContinuing,
     exitReasonOf,
@@ -444,7 +445,7 @@ const eRegister = (
         'non_respondent__int__',
         1,
     );
-    const cured = visitsDataByStatus(initialData, 'cured__bool__', true);
+    const cured = visitsDataCured(initialData);
 
     // The assistance visits of the period, as counted in the main report's
     // Ration table.

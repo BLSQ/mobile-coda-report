@@ -8,6 +8,7 @@ import {
     dayInPeriod,
     entitiesByStatus,
     visitsDataByStatus,
+    visitsDataCured,
     visitsDataByExitReason,
     exitReasonOf,
     isChecked,
@@ -190,7 +191,7 @@ const categoryWithData = (
                 'non_respondent__int__',
                 1,
             );
-            const cured = visitsDataByStatus(entities, 'cured__bool__', true);
+            const cured = visitsDataCured(entities);
             mainData[category] = [
                 admissionByStatus(
                     entityType,

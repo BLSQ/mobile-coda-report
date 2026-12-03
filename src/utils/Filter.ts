@@ -198,6 +198,14 @@ const visitsDataByStatus = (
         value,
     );
 
+// Visits on which the beneficiary is cured/recovered: cured__bool__ set to
+// true, or _cured set to "1" by the forms recording it that way.
+const isCuredVisit = (visit: any) =>
+    visit?.values?.cured__bool__ === true || `${visit?.values?._cured}` === '1';
+
+const visitsDataCured = (entities: Array<Entity>) =>
+    visitsDataMatching(entities, isCuredVisit, 'cured__bool__', true);
+
 // The same reason is written in several ways by the forms (e.g.
 // 'transferred_out', 'transferredout' or 'Transferred out'): they are compared
 // lowercase, letters only, and the other names of a reason are aliases.
@@ -279,6 +287,7 @@ export {
     filterStepsInPeriod,
     dayInPeriod,
     visitsDataByStatus,
+    visitsDataCured,
     exitReasonOf,
     visitsDataByExitReason,
     visitsDataNotContinuing,
