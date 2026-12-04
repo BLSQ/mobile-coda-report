@@ -230,6 +230,7 @@ const categoryDictionary = (key: string) => {
         deworming: 'Deworming',
         cash_voucher: 'Cash Voucher',
         in_kind: 'In-kind',
+        oil_ml: 'Oil (ml)',
         new_admission: 'New Admission',
         readmission_after_default: 'Readmission After Default',
         returned_defaulter_old_case: 'Returned Defaulter (Old Case)',

@@ -12,6 +12,34 @@ const rationTypeOf = (visit: any): string =>
     countryConfig.resolveRationType?.(visit?.values) ||
     '';
 
+interface Ration {
+    type: string;
+    quantity: number;
+}
+
+const isFilled = (value: any) => value != null && `${value}`.trim() !== '';
+
+const toQuantity = (value: any): number => {
+    const quantity = parseFloat(value);
+    return Number.isNaN(quantity) ? 0 : quantity;
+};
+
+// The quantity in the first of these fields filled, or undefined when none
+// is.
+const filledQuantity = (values: any, fields: string[]) => {
+    const value = fields.map(field => values?.[field]).find(isFilled);
+    return value === undefined ? undefined : toQuantity(value);
+};
+
+// A ration typed in, named with its unit when given.
+const namedRation = (name: any, unit: any, quantity: any): Ration => {
+    const type = `${name ?? ''}`.trim();
+    return {
+        type: unit ? `${type} (${unit})` : type,
+        quantity: toQuantity(quantity),
+    };
+};
+
 // The field a ration type's quantity is recorded in.
 const rationQuantityField = (ration: string): string => {
     const fields: Record<string, string> = {
@@ -29,14 +57,12 @@ const rationQuantityField = (ration: string): string => {
 
 // The quantity of ration a visit records in this field. The medical forms
 // record theirs in `quantity` instead of the ration type's own field.
-const quantityOf = (visit: any, field: string): number => {
-    const quantity = parseFloat(
+const quantityOf = (visit: any, field: string): number =>
+    toQuantity(
         visit?.values?.[field] ??
             visit?.values?.main_other_ration_quantity ??
             visit?.values?.quantity,
     );
-    return Number.isNaN(quantity) ? 0 : quantity;
-};
 
 // The other ration given at a visit besides its main one (e.g. Bangladesh's
 // BSFP/NSEP "another ration provided"), named with what was typed in and
@@ -47,12 +73,11 @@ const otherRationOf = (visit: any) => {
     if (!name || `${values?.another_ration_provided}` === '0') {
         return null;
     }
-    const unit = values?._other_ration_unit_label || values?.other_ration_unit;
-    const quantity = parseFloat(values?.other_ration_quantity);
-    return {
-        type: unit ? `${name} (${unit})` : name,
-        quantity: Number.isNaN(quantity) ? 0 : quantity,
-    };
+    return namedRation(
+        name,
+        values?._other_ration_unit_label || values?.other_ration_unit,
+        values?.other_ration_quantity,
+    );
 };
 
 // The total quantity of each other ration given over these visits, in the
@@ -81,25 +106,7 @@ const rationQuantityOf = (visit: any): number =>
             : rationQuantityField(rationTypeOf(visit)),
     );
 
-interface Ration {
-    type: string;
-    quantity: number;
-}
-
-const isFilled = (value: any) => value != null && `${value}`.trim() !== '';
-
-const toQuantity = (value: any): number => {
-    const quantity = parseFloat(value);
-    return Number.isNaN(quantity) ? 0 : quantity;
-};
-
-// The rations of the ration_repeat group, filled once per ration given: its
-// type in `ration`, its quantity in _<type>_packets_rep
-// (e.g. _wsb_packets_rep). Failing that, the quantity typed in,
-// and only then _sachets_rep: on the follow up
-// forms it counts weeks, not packets, for WSB.
-const repeatedRationsOf = (visit: any): Ration[] => {
-    let repeat = visit?.values?.ration_repeat;
+const parseRepeat = (repeat: any): any[] => {
     if (typeof repeat === 'string') {
         try {
             repeat = JSON.parse(repeat);
@@ -107,8 +114,16 @@ const repeatedRationsOf = (visit: any): Ration[] => {
             return [];
         }
     }
-    if (!Array.isArray(repeat)) return [];
-    return repeat
+    return Array.isArray(repeat) ? repeat : [];
+};
+
+// The rations of the ration_repeat group, filled once per ration given: its
+// type in `ration`, its quantity in _<type>_packets_rep
+// (e.g. _wsb_packets_rep). Failing that, the quantity typed in,
+// and only then _sachets_rep: on the follow up
+// forms it counts weeks, not packets, for WSB.
+const repeatedRationsOf = (visit: any): Ration[] =>
+    parseRepeat(visit?.values?.ration_repeat)
         .filter((item: any) => isFilled(item?.ration))
         .map((item: any) => {
             const type = `${item.ration}`.trim();
@@ -120,14 +135,14 @@ const repeatedRationsOf = (visit: any): Ration[] => {
             ].find(isFilled);
             return { type, quantity: toQuantity(quantity) };
         });
-};
 
 const SELECTED_PREFIX = '_selected_';
 
 // Fields that can hold the quantity of a ration type selected on an
 // assistance form: _<type>_packets on the PBWG forms; the totals on the
 // child forms (e.g. _total_wsb_packets, _total_number_of_sachets_rutf, and
-// _total_lns_packets for lns_mq).
+// _total_lns_packets for lns_mq), and _lns_packets for lns_mq on the
+// BSFP/NSEP forms.
 const selectedQuantityFields = (type: string): string[] => {
     const base = type.split('_')[0];
     return [
@@ -135,6 +150,7 @@ const selectedQuantityFields = (type: string): string[] => {
         `_total_${type}_packets`,
         `_total_${base}_packets`,
         `_total_number_of_sachets_${type}`,
+        `_${base}_packets`,
     ];
 };
 
@@ -151,21 +167,78 @@ const selectedRationsOf = (visit: any): Ration[] =>
         .map(field => field.slice(SELECTED_PREFIX.length))
         .map(type => ({
             type,
-            quantity: selectedQuantityFields(type)
-                .map(field => visit.values[field])
-                .find(isFilled),
+            quantity: filledQuantity(
+                visit.values,
+                selectedQuantityFields(type),
+            ),
         }))
-        .filter(({ quantity }) => quantity !== undefined)
-        .map(({ type, quantity }) => ({
-            type,
-            quantity: toQuantity(quantity),
-        }));
+        .filter((ration): ration is Ration => ration.quantity !== undefined);
+
+// The BSFP/NSEP assistance forms (Child and PBWG, Bangladesh) either
+// confirm the proposed rations (_use_proposal = 1, no ration_repeat) or
+// enter them in ration_repeat, typed in assistance_given (in_kind,
+// cash_voucher, other); their earlier versions record a single assistance
+// on the visit itself. Either way the form adds up the rations of each type
+// in its totals, 0 when the beneficiary opted out.
+const ASSISTANCE_KINDS = ['in_kind', 'cash_voucher', 'other'];
+const ASSISTANCE_TYPES = [
+    'lns_mq',
+    'wsb',
+    'wsbp',
+    'rusf',
+    'cash_voucher',
+    'oil_ml',
+];
+
+const isAssistanceForm = (visit: any) =>
+    visit?.values?._rations_active != null ||
+    ASSISTANCE_KINDS.includes(visit?.values?.assistance_given);
+
+// Fields of an assistance type's total: the cash is in _cash_amount on
+// the PBWG forms.
+const assistanceQuantityFields = (type: string): string[] => {
+    if (type === 'cash_voucher') {
+        return [rationQuantityField(type), '_cash_amount'];
+    }
+    if (type === 'oil_ml') return ['_oil_total_ml'];
+    return selectedQuantityFields(type);
+};
+
+// The rations of each type given, then each assistance typed in as other
+// in ration_repeat.
+const assistanceRationsOf = (visit: any): Ration[] =>
+    ASSISTANCE_TYPES.map(type => ({
+        type,
+        quantity:
+            filledQuantity(visit.values, assistanceQuantityFields(type)) ?? 0,
+    }))
+        .filter(({ quantity }) => quantity > 0)
+        .concat(
+            parseRepeat(visit.values.ration_repeat)
+                .filter(
+                    (entry: any) =>
+                        entry?.assistance_given === 'other' &&
+                        isFilled(entry?.assistance_other_specify),
+                )
+                .map((entry: any) =>
+                    namedRation(
+                        entry.assistance_other_specify,
+                        entry._main_other_ration_unit_label ||
+                            entry.main_other_ration_unit ||
+                            entry._assistance_other_ration_unit_label ||
+                            entry.assistance_other_ration_unit,
+                        entry.main_other_ration_quantity ??
+                            entry.assistance_other_ration_quantity,
+                    ),
+                ),
+        );
 
 const isMedicalForm = (visit: any) =>
     `${visit?.formFormId ?? ''}`.toLowerCase().includes('medical');
 
-// Every ration given at a visit with its quantity. Several rations given at
-// once are read off the ration_repeat group on the medical forms and off
+// Every ration given at a visit with its quantity. The BSFP/NSEP
+// assistance forms are read off their totals; the earlier versions without
+// them as any other single ration. Several rations given at once are read off the ration_repeat group on the medical forms and off
 // the _selected_ fields on the assistance forms, each falling back on the
 // other; a single ration off the visit's ration type, its quantity read by
 // `singleQuantity`.
@@ -173,6 +246,10 @@ const rationsOf = (
     visit: any,
     singleQuantity: (visit: any) => number = rationQuantityOf,
 ): Ration[] => {
+    const assistances = isAssistanceForm(visit)
+        ? assistanceRationsOf(visit)
+        : [];
+    if (assistances.length > 0) return assistances;
     const [first, second] = isMedicalForm(visit)
         ? [repeatedRationsOf, selectedRationsOf]
         : [selectedRationsOf, repeatedRationsOf];
