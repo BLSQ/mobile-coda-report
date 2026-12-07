@@ -60,6 +60,7 @@ const filterDataOnProgram = (
         return {
             ...entity,
             visits: visitsLinkedToProgram,
+            allVisits: entity.allVisits ?? entity.visits,
             visitLinkedToProgram:
                 visitsLinkedToProgram && visitsLinkedToProgram[0],
             program: program,

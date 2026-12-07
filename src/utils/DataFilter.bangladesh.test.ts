@@ -212,6 +212,95 @@ describe('BSFP PBWG eRegister admission type', () => {
     });
 });
 
+// Like entity 3539 (QA Bangladesh): a TSFP child admitted on her
+// registration and measured on the anthropometric visit; the follow ups copy
+// the admission type and criteria, with the weight measured on them.
+describe('Child TSFP eRegister admission outside the period', () => {
+    const tsfp = { program: 'TSFP', _programme: 'TSFP' };
+    const admitted = {
+        admission_type: 'new_case_WHZ',
+        admission_choice: 'whz',
+    };
+    const child = (registration: any) => ({
+        id: 'child',
+        entityTypeName: 'Child Under 5',
+        profile: { createdAt: day(-60), values: registration },
+        visits: [
+            visit('wfp_coda_child_registration', -60, {
+                ...registration,
+                previous_weight_kgs__decimal__: '',
+            }),
+            visit('Anthropometric visit child_U6', -60, {
+                ...tsfp,
+                admission_type: 'new_case_WHZ',
+                admission_criteria_yellow: 'whz',
+                weight_kgs: '13.0',
+                _whz_score: '13',
+            }),
+            visit('child_antropometric_followUp_tsfp_2', -30, {
+                ...tsfp,
+                ...admitted,
+                weight_kgs: '14.0',
+                previous_weight_kgs__decimal__: '13.0',
+                _whz_score: '15',
+            }),
+            visit('child_antropometric_followUp_tsfp_2', -5, {
+                ...tsfp,
+                ...admitted,
+                weight_kgs: '15.0',
+                previous_weight_kgs__decimal__: '14.0',
+                _whz_score: '17',
+            }),
+        ],
+    });
+    const registerOf = (entity: any, program = 'TSFP') =>
+        eRegister(
+            [entity],
+            program,
+            new Date(day(-10)),
+            new Date(day(1)),
+            'Child Under 5',
+        )[0];
+
+    it('shows the admission, not the copy of the follow up', () => {
+        expect(
+            registerOf(child({ program: 'TSFP', ...admitted })),
+        ).toMatchObject({
+            admissionType: 'new_case_WHZ',
+            admissionChoice: 'whz',
+            weight: '13.0',
+            whzScore: '13',
+        });
+    });
+
+    it('reads the readmission of a follow up', () => {
+        const readmitted = child({ program: 'TSFP', ...admitted });
+        readmitted.visits[3].values = {
+            ...readmitted.visits[3].values,
+            admission_type: 'relapse',
+            admission_choice: 'muac',
+        };
+        expect(registerOf(readmitted)).toMatchObject({
+            admissionType: 'relapse',
+            admissionChoice: 'muac',
+            weight: '14.0',
+        });
+    });
+
+    it("does not read another program's registration", () => {
+        const nsepVisit = visit('nsep_child_followup_visit', -5, {
+            _programme: 'NSEP',
+        });
+        const registeredInTsfp = child({ program: 'TSFP', ...admitted });
+        expect(
+            registerOf({ ...registeredInTsfp, visits: [nsepVisit] }, 'NSEP'),
+        ).toMatchObject({
+            admissionType: undefined,
+            admissionChoice: undefined,
+        });
+    });
+});
+
 // Like entity 5702 (QA Bangladesh): a TSFP child seen on 5 Sep, planned back
 // on 19 Sep (then 3 Oct), who never came back.
 describe('TSFP child still absent after the missed visit', () => {
@@ -267,13 +356,19 @@ describe('TSFP child still absent after the missed visit', () => {
         ['on the day of the missed visit', '2026-09-19', '2026-09-19'],
         ['the day after it', '2026-09-20', '2026-09-20'],
         ['until the day before the visit after it', '2026-10-02', '2026-10-02'],
-        ['over a period ending before the visit after it', '2026-09-25', '2026-10-01'],
+        [
+            'over a period ending before the visit after it',
+            '2026-09-25',
+            '2026-10-01',
+        ],
     ])('is absent %s', (_, start, end) => {
         expect(exitOf(start, end)).toBe('absentees 2026-09-19');
     });
 
     it('defaults on the day of the visit after it', () => {
-        expect(exitOf('2026-10-03', '2026-10-03')).toBe('defaulters 2026-10-03');
+        expect(exitOf('2026-10-03', '2026-10-03')).toBe(
+            'defaulters 2026-10-03',
+        );
     });
 
     it('is not counted once defaulted in an earlier period', () => {
@@ -282,5 +377,56 @@ describe('TSFP child still absent after the missed visit', () => {
 
     it('is not absent before the missed visit', () => {
         expect(exitOf('2026-09-18', '2026-09-18')).toBe('');
+    });
+});
+
+// Like entity 6425 (QA Bangladesh): a pregnant woman admitted on 18 Nov,
+// planned back on 2 Dec. The eRegister of 1-4 Dec reads her admission off
+// the admission visit, though it was before the period.
+describe('eRegister admission before the period', () => {
+    const at = (formFormId: string, date: string, values: any = {}) => ({
+        formFormId,
+        createdAt: `${date}T20:30:00.000Z`,
+        values,
+    });
+    const woman: any = {
+        id: 'woman',
+        entityTypeName: 'PBWG',
+        profile: at('wfp_coda_pbwg_registration', '2026-11-18', {
+            program: 'TSFP',
+            physiology_status: 'pregnant',
+            next_visit__date__: '2026-12-02',
+        }),
+        visits: [
+            at('wfp_coda_pbwg_anthropometric', '2026-11-18', {
+                programme: 'TSFP',
+                visit_date: '2026-11-18T00:00:00.000+01:00',
+                mother_muac: '19.5',
+                weight_kgs: '55.0',
+                admission_type: 'new_case',
+                admission_criteria: 'muac',
+            }),
+            at('wfp_coda_pbwg_assistance', '2026-11-18', {
+                program: 'TSFP',
+                new_next_visit__date__: '2026-12-02T00:00:00.000+01:00',
+            }),
+        ],
+    };
+
+    it('reads the admission type, criteria and weight', () => {
+        const startDate = new Date('2026-12-01T00:00:00');
+        const endDate = new Date('2026-12-04T00:00:00');
+        const [register]: any = eRegister(
+            entitiesWithVisits([woman], startDate, endDate),
+            'TSFP',
+            startDate,
+            endDate,
+            'PBWG',
+        );
+        expect(register).toMatchObject({
+            admissionType: 'new_case',
+            admissionChoice: 'muac',
+            weight: '55.0',
+        });
     });
 });
