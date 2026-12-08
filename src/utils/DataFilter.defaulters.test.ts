@@ -499,6 +499,15 @@ describe('exitReasonOf', () => {
         );
     });
 
+    it('reads `reasons_not_continuing` of the child TSFP follow-up', () => {
+        expect(
+            exitReasonOf({ reasons_not_continuing: 'dismissedduetocheating' }),
+        ).toBe('dismissalduetocheating');
+        expect(exitReasonOf({ reasons_not_continuing: 'transferredout' })).toBe(
+            'transferredout',
+        );
+    });
+
     it.each([
         ['Transferred out', 'transferredout'],
         ['Voluntary with-drawal', 'voluntarywithdrawal'],

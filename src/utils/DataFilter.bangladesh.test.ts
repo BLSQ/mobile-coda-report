@@ -1,4 +1,9 @@
-import { defaulterCases, entitiesWithVisits } from './DataFilter';
+import {
+    defaulterCases,
+    entitiesWithVisits,
+    categoryWithData,
+    agregatedBeneficiaryFolloWup,
+} from './DataFilter';
 import { eRegister } from './DataByCategory';
 import { reportConfig } from '../config/reportConfig';
 
@@ -427,6 +432,183 @@ describe('eRegister admission before the period', () => {
             admissionType: 'new_case',
             admissionChoice: 'muac',
             weight: '55.0',
+        });
+    });
+});
+
+// Like entity 3642 (QA Bangladesh): a TSFP child meeting the discharge
+// criteria on 22 Sep goes on in BSFP. The assistance of that day still plans
+// a TSFP visit on 6 Oct.
+describe('Child cured in TSFP', () => {
+    const at = (formFormId: string, date: string, values: any = {}) => ({
+        formFormId,
+        createdAt: `${date}T06:00:00.000Z`,
+        values: { visit_date: date, ...values },
+    });
+    const child: any = {
+        id: 'child',
+        entityTypeName: 'Child Under 5',
+        profile: {
+            createdAt: '2026-09-08T06:00:00.000Z',
+            values: { gender: 'M', age_months: 14 },
+        },
+        visits: [
+            at('Anthropometric visit child_U6', '2026-09-08', {
+                program: 'TSFP',
+                admission_type: 'new_case_MUAC',
+            }),
+            at('child_assistance_admission_2_u6', '2026-09-08', {
+                program: 'TSFP',
+                new_next_visit__date__: '2026-09-22',
+                number_of_days__int__: 14,
+            }),
+            at('child_antropometric_followUp_tsfp_2', '2026-09-22', {
+                program: 'TSFP',
+                _programme: 'BSFP',
+                discharge_program: 'TSFP',
+                discharge_note__int__: 1,
+            }),
+            at('child_assistance_follow_up_2', '2026-09-22', {
+                program: 'TSFP',
+                new_next_visit__date__: '2026-10-06',
+                number_of_days__int__: 14,
+            }),
+        ],
+    };
+    const total = (row: any): number =>
+        Object.entries(row ?? {})
+            .filter(([key]) => !['key', 'label'].includes(key))
+            .flatMap(([, value]) => [value].flat(2))
+            .reduce((sum: number, value: any) => sum + (+value || 0), 0);
+    const reports = (program: string, start: string, end: string) => {
+        const startDate = new Date(`${start}T00:00:00`);
+        const endDate = new Date(`${end}T00:00:00`);
+        const entities = entitiesWithVisits([child], startDate, endDate);
+        const [register]: any = eRegister(
+            entities,
+            program,
+            startDate,
+            endDate,
+            'Child Under 5',
+        );
+        return {
+            cured: total(
+                categoryWithData(
+                    entities,
+                    program,
+                    'Discharges',
+                    startDate,
+                    endDate,
+                    'Child Under 5',
+                ).find((row: any) => row.key === 'cured'),
+            ),
+            eRegister: register?.exit_type
+                ? `${register.exit_type} ${register.exitDate}`
+                : '',
+            followUp: agregatedBeneficiaryFolloWup(
+                program,
+                entities,
+                startDate,
+                endDate,
+                'Child Under 5',
+            ).map((row: any) => row.status),
+        };
+    };
+
+    it('is cured in TSFP on the day of the discharge', () => {
+        expect(reports('TSFP', '2026-09-01', '2026-09-30')).toEqual({
+            cured: 1,
+            eRegister: 'cured 2026-09-22',
+            followUp: [],
+        });
+    });
+
+    it('is not cured in BSFP, the programme she goes on in', () => {
+        expect(reports('BSFP', '2026-09-01', '2026-09-30')).toMatchObject({
+            cured: 0,
+            eRegister: '',
+        });
+    });
+
+    it('is neither cured again nor a defaulter in TSFP the month after', () => {
+        expect(reports('TSFP', '2026-10-01', '2026-10-31')).toEqual({
+            cured: 0,
+            eRegister: '',
+            followUp: [],
+        });
+    });
+});
+
+// Modelled on QA entity 6797: the child TSFP follow-up (82) gives the exit
+// reason in `reasons_not_continuing`, not `reason_not_continue`.
+describe('Child dismissed due to cheating in TSFP', () => {
+    const at = (formFormId: string, date: string, values: any = {}) => ({
+        formFormId,
+        createdAt: `${date}T06:00:00.000Z`,
+        values: { visit_date: date, ...values },
+    });
+    const child: any = {
+        id: 'child',
+        entityTypeName: 'Child Under 5',
+        profile: {
+            createdAt: '2026-11-21T06:00:00.000Z',
+            values: { gender: 'M', age_months: 14 },
+        },
+        visits: [
+            at('Anthropometric visit child_U6', '2026-11-21', {
+                program: 'TSFP',
+                admission_type: 'new_case_MUAC',
+            }),
+            at('child_assistance_admission_2_u6', '2026-11-21', {
+                program: 'TSFP',
+                new_next_visit__date__: '2026-12-05',
+                number_of_days__int__: 14,
+            }),
+            at('child_antropometric_followUp_tsfp_2', '2026-12-07', {
+                program: 'TSFP',
+                _programme: 'NONE',
+                _new_is_exiting: '1',
+                reasons_not_continuing: 'dismissedduetocheating',
+            }),
+        ],
+    };
+    const reports = (start: string, end: string) => {
+        const startDate = new Date(`${start}T00:00:00`);
+        const endDate = new Date(`${end}T00:00:00`);
+        const entities = entitiesWithVisits([child], startDate, endDate);
+        const [register]: any = eRegister(
+            entities,
+            'TSFP',
+            startDate,
+            endDate,
+            'Child Under 5',
+        );
+        const [, dismissed]: any = categoryWithData(
+            entities,
+            'TSFP',
+            'Other Exits',
+            startDate,
+            endDate,
+            'Child Under 5',
+        );
+        return {
+            dismissed: Object.entries(dismissed ?? {})
+                .filter(([key]) => !['key', 'label'].includes(key))
+                .flatMap(([, value]) => [value].flat(2))
+                .reduce((sum: number, value: any) => sum + (+value || 0), 0),
+            eRegister: register?.exit_type
+                ? `${register.exit_type} ${register.exitDate}`
+                : '',
+        };
+    };
+
+    it.each([
+        ['2026-12-07', '2026-12-07'],
+        ['2026-12-01', '2026-12-08'],
+    ])('is dismissed due to cheating from %s to %s', (start, end) => {
+        expect(reports(start, end)).toEqual({
+            dismissed: 1,
+            eRegister: 'dismissalduetocheating 2026-12-07',
         });
     });
 });

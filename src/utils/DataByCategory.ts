@@ -15,6 +15,8 @@ import {
     followUpData,
     visitsLinkedToForms,
     defaulterCases,
+    visitDayOf,
+    visitsDoneInPeriod,
     anthropometricForms,
     ABSENT,
     DEFAULTER,
@@ -466,7 +468,13 @@ const eRegister = (
         'non_respondent__int__',
         1,
     );
-    const cured = visitsDataCured(initialData);
+    // Cured on a visit done in the period (not one only planning a visit in
+    // it), exited on its day.
+    const visits= visitsDoneInPeriod(initialData, startDate, endDate);
+    const cured = visitsDataCured(visits,program).map(entity => ({
+        ...entity,
+        exitDate: visitDayOf(entity.visits[0]),
+    }));
 
     // The assistance visits of the period, as counted in the main report's
     // Ration table.

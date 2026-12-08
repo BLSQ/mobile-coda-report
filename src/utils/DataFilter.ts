@@ -8,7 +8,7 @@ import {
     dayInPeriod,
     entitiesByStatus,
     visitsDataByStatus,
-    visitsDataCured,
+    isCuredVisit,
     visitsDataByExitReason,
     exitReasonOf,
     isChecked,
@@ -144,6 +144,17 @@ const categoryWithData = (
             break;
 
         case 'Discharges':
+            // Read off the E-Register exit so the main report counts the same
+            // cured/absentees/defaulters as the E-Register and the Follow-up
+            // report: only beneficiaries of this program in the period (TSFP
+            // and OTP share the same forms), and only when no other exit
+            // (death, transfer...) wins.
+            const registers = eRegister(entities,program,startDate,endDate,entityType);
+            const exitsOfType = (exitType: string) =>
+                registers
+                    .filter((entity: any) => entity?.exit_type === exitType)
+                    .map((entity: any) => entity?.exit);
+            const cured = exitsOfType('cured');
             if (entityType === 'PBWG' && program === 'BSFP') {
                 // BSFP-PBWG's discharges use a dedicated field/vocabulary,
                 // distinct from every other program's cured/death/
@@ -159,31 +170,25 @@ const categoryWithData = (
                             program,
                         ),
                     );
-                mainData[category] = rowsByValue(
-                    [
-                        'transferred_out',
-                        'dismissed_due_to_cheating',
-                        'voluntary',
-                        'other',
-                    ].map(reason => [reason, reason]),
-                );
+                mainData[category] = [
+                    admissionByStatus(
+                        entityType,
+                        cured,
+                        category,
+                        'cured',
+                        program,
+                    ),
+                    ...rowsByValue(
+                        [
+                            'transferred_out',
+                            'dismissed_due_to_cheating',
+                            'voluntary',
+                            'other',
+                        ].map(reason => [reason, reason]),
+                    ),
+                ];
                 break;
             }
-            // Read off the E-Register exit so the main report counts the same
-            // absentees/defaulters as the Follow-up report: only beneficiaries
-            // of this program in the period (TSFP and OTP share the same
-            // forms), and only when no other exit (cured, transfer...) wins.
-            const registers = eRegister(
-                entities,
-                program,
-                startDate,
-                endDate,
-                entityType,
-            );
-            const exitsOfType = (exitType: string) =>
-                registers
-                    .filter((entity: any) => entity?.exit_type === exitType)
-                    .map((entity: any) => entity?.exit);
             const allAbsentes = exitsOfType('absentees');
             const defaulted = exitsOfType('defaulters');
             const deathCases = visitsDataByExitReason(entities, 'death');
@@ -192,7 +197,6 @@ const categoryWithData = (
                 'non_respondent__int__',
                 1,
             );
-            const cured = visitsDataCured(entities);
             mainData[category] = [
                 admissionByStatus(
                     entityType,
@@ -951,11 +955,11 @@ const defaulterCases = (
         const lastPlanned = [...assistances]
             .reverse()
             .find((visit: any) => nextVisitDateOf(visit) !== '');
-        // A beneficiary who left the program (e.g. death, transferred out)
-        // on or after the visit planned last misses no visit.
+        // A beneficiary who left the program (e.g. death, transferred out,
+        // cured) on or after the visit planned last misses no visit.
         const hasLeft = visits.some(
             (visit: any) =>
-                exitReasonOf(visit?.values) !== '' &&
+                (exitReasonOf(visit?.values) !== '' || isCuredVisit(visit)) &&
                 (!lastPlanned || visitDayOf(visit) >= visitDayOf(lastPlanned)),
         );
         if (hasLeft) {
@@ -1123,6 +1127,8 @@ export {
     assistanceDataByCategory,
     visitsLinkedToForms,
     defaulterCases,
+    visitDayOf,
+    visitsDoneInPeriod,
     anthropometricForms,
     ABSENT,
     DEFAULTER,
