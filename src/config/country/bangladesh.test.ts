@@ -292,6 +292,7 @@ describe('bangladesh PBWG BSFP support', () => {
                 'transfer_from_other_tsfp',
             ],
             Discharges: [
+                'cured',
                 'transferred_out',
                 'dismissed_due_to_cheating',
                 'voluntary',

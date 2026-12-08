@@ -255,7 +255,7 @@ const formsByCategory: Record<string, Record<string, string[]>> = {
         TSFP: childUnder5AssistanceForms,
         OTP: childUnder5AssistanceForms,
         BSFP: bsfpAssistanceForms,
-        NSEP: nsepAssistanceForms
+        NSEP: nsepAssistanceForms,
     },
     medicals: { TSFP: childUnder5MedicalForms, OTP: childUnder5MedicalForms },
 };
@@ -348,7 +348,8 @@ const { pbwgAdmissionTypesByCategory } = southSudan;
 // BSFP-PBWG's report shape, requested explicitly (unlike Child Under 5's
 // BSFP, which reuses NSEP's vocabulary as-is): New admissions/Old cases
 // keyed off admission_type (see BSFP_PBWG_BASE_TYPES above); Discharges
-// keyed off reason_not_continue instead — the 4 values below aren't
+// keyed off reason_not_continue (cured off the forms' cure) instead — the
+// values below aren't
 // read from this table (DataFilter.ts's categoryWithData 'Discharges' case
 // hardcodes them directly for BSFP+PBWG), they're listed here only so this
 // table documents the report's full shape; Follow Ups/Total reuse the
@@ -364,6 +365,7 @@ const bsfpPbwgAdmissionTypesByCategory: Record<string, string[]> = {
         'transfer_from_other_tsfp',
     ],
     Discharges: [
+        'cured',
         'transferred_out',
         'dismissed_due_to_cheating',
         'voluntary',
