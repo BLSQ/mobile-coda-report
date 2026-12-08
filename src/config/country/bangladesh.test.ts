@@ -424,3 +424,18 @@ describe('bangladesh.resolveRationType', () => {
         expect(bangladesh.resolveRationType?.({})).toBeUndefined();
     });
 });
+
+describe('the forms the rations given are read off', () => {
+    it.each(['formsByCategory', 'pbwgFormsByCategory'] as const)(
+        'are assistance forms only in %s, never a medical form',
+        table => {
+            Object.values(bangladesh[table].rationGiven)
+                .flat()
+                .forEach(form => expect(form).not.toMatch(/medical/i));
+            expect(bangladesh.pbwgFormsByCategory.rationGiven.TSFP).toEqual([
+                'wfp_coda_pbwg_assistance',
+                'wfp_coda_pbwg_assistance_followup',
+            ]);
+        },
+    );
+});

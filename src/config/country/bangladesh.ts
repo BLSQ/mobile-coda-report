@@ -250,7 +250,8 @@ const formsByCategory: Record<string, Record<string, string[]>> = {
         BSFP: bsfpAdmissionForms.concat(bsfpFollowupForms),
         NSEP: nsepAdmissionForms.concat(nsepFollowupForms),
     },
-    // The medical forms also give rations, besides the assistance forms.
+    // The rations given are read off the assistance forms only: a medical
+    // form only proposes one, which the assistance form confirms or changes.
     rationGiven: {
         TSFP: childUnder5AssistanceForms,
         OTP: childUnder5AssistanceForms,
@@ -322,9 +323,10 @@ const pbwgFormsByCategory: Record<string, Record<string, string[]>> = {
         TSFP: pbwgAdmissionForms.concat(pbwgFollowUpForms),
         BSFP: bsfpPbwgAdmissionForms.concat(bsfpPbwgFollowupForms),
     },
-    // The medical forms also give rations, besides the assistance forms.
+    // The rations given are read off the assistance forms only (see
+    // formsByCategory).
     rationGiven: {
-        TSFP: pbwgAssistanceForms.concat(pbwgMedicalForms),
+        TSFP: pbwgAssistanceForms,
         BSFP: bsfpPbwgAdmissionForms.concat(
             bsfpPbwgFollowupForms.concat(bsfpPbwgAssistanceForms),
         ),

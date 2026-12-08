@@ -55,13 +55,11 @@ const rationQuantityField = (ration: string): string => {
     return fields[ration] ?? '_total_number_of_sachets';
 };
 
-// The quantity of ration a visit records in this field. The medical forms
-// record theirs in `quantity` instead of the ration type's own field.
+// The quantity of ration a visit records in this field, or in
+// main_other_ration_quantity (BSFP/NSEP).
 const quantityOf = (visit: any, field: string): number =>
     toQuantity(
-        visit?.values?.[field] ??
-            visit?.values?.main_other_ration_quantity ??
-            visit?.values?.quantity,
+        visit?.values?.[field] ?? visit?.values?.main_other_ration_quantity,
     );
 
 // The other ration given at a visit besides its main one (e.g. Bangladesh's
@@ -233,14 +231,11 @@ const assistanceRationsOf = (visit: any): Ration[] =>
                 ),
         );
 
-const isMedicalForm = (visit: any) =>
-    `${visit?.formFormId ?? ''}`.toLowerCase().includes('medical');
-
-// Every ration given at a visit with its quantity. The BSFP/NSEP
+// Every ration given at an assistance visit with its quantity. The BSFP/NSEP
 // assistance forms are read off their totals; the earlier versions without
-// them as any other single ration. Several rations given at once are read off the ration_repeat group on the medical forms and off
-// the _selected_ fields on the assistance forms, each falling back on the
-// other; a single ration off the visit's ration type, its quantity read by
+// them as any other single ration. Several rations given at once are read
+// off the _selected_ fields, failing that off the ration_repeat group; a
+// single ration off the visit's ration type, its quantity read by
 // `singleQuantity`.
 const rationsOf = (
     visit: any,
@@ -250,12 +245,10 @@ const rationsOf = (
         ? assistanceRationsOf(visit)
         : [];
     if (assistances.length > 0) return assistances;
-    const [first, second] = isMedicalForm(visit)
-        ? [repeatedRationsOf, selectedRationsOf]
-        : [selectedRationsOf, repeatedRationsOf];
-    const firstRations = first(visit);
-    const several = firstRations.length > 0 ? firstRations : second(visit);
-    if (several.length > 0) return several;
+    const several = [selectedRationsOf, repeatedRationsOf]
+        .map(read => read(visit))
+        .find(rations => rations.length > 0);
+    if (several) return several;
     const type = rationTypeOf(visit);
     return type ? [{ type, quantity: singleQuantity(visit) }] : [];
 };
@@ -280,10 +273,9 @@ const suppliesGiven = (visits: Array<any>) =>
 
 const timeOf = (visit: any): number => new Date(visit?.createdAt).getTime();
 
-// The supplies given at each of these visits. The medical and assistance
-// forms are filled after the anthropometric one, so an assistance visit
-// (from either) goes with the last visit created before it, or with the
-// first visit when none was.
+// The supplies given at each of these visits. The assistance forms are
+// filled after the anthropometric one, so an assistance visit goes with the
+// last visit created before it, or with the first visit when none was.
 const suppliesByVisit = (visits: Array<any>, assistanceVisits: Array<any>) => {
     const assistancesByVisit: Array<Array<any>> = visits.map(() => []);
     if (visits.length === 0) {

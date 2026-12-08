@@ -1,9 +1,4 @@
-import {
-    quantityOf,
-    suppliesGiven,
-    suppliesByVisit,
-    rationsOf,
-} from './Ration';
+import { suppliesGiven, suppliesByVisit, rationsOf } from './Ration';
 
 const visit = (values: Record<string, any>) => ({ values });
 
@@ -60,44 +55,6 @@ describe('suppliesGiven', () => {
                 visit({ ration: 'rusf', _total_number_of_sachets: '' }),
             ]),
         ).toEqual([{ type: 'rusf', quantity: 0 }]);
-    });
-});
-
-describe('the rations of the medical forms', () => {
-    // The medical forms record the ration type as the assistance forms do,
-    // but its quantity in `quantity`.
-    const medical = (ration: string, quantity: number) =>
-        visit({ ration_type_tsfp: ration, quantity });
-
-    it('reads their quantity', () => {
-        expect(quantityOf(medical('wsb', 123), '_wsb_packets')).toBe(123);
-    });
-
-    it('still reads the field of the ration type first', () => {
-        expect(
-            quantityOf(
-                visit({ ration: 'wsb', _wsb_packets: '3', quantity: 9 }),
-                '_wsb_packets',
-            ),
-        ).toBe(3);
-    });
-
-    it('adds them to the rations of the assistance forms', () => {
-        expect(
-            suppliesGiven([
-                medical('wsb', 123),
-                visit({ ration: 'lns_mq', _total_number_of_sachets: '30' }),
-                medical('rusf', 1),
-                visit({
-                    ration_type_tsfp: 'rusf',
-                    _total_number_of_sachets: '14',
-                }),
-            ]),
-        ).toEqual([
-            { type: 'wsb', quantity: 123 },
-            { type: 'lns_mq', quantity: 30 },
-            { type: 'rusf', quantity: 15 },
-        ]);
     });
 });
 
@@ -188,28 +145,6 @@ describe('several rations given at one visit', () => {
         _rusf_packets_rep: ration === 'rusf' ? packets : '0',
     });
 
-    it('reads the ration_repeat group of the medical forms', () => {
-        expect(
-            rationsOf(
-                form('wfp_coda_medical_follow_up_visit_PBWG', {
-                    ration_type: 'RUSF, WSB+, WSB++',
-                    ration_repeat: JSON.stringify([
-                        repeated('wsb', '2'),
-                        repeated('wsbp', '3'),
-                        repeated('rusf', '28'),
-                    ]),
-                    // What the assistance forms read, not the medical ones.
-                    _selected_rusf: 'rusf',
-                    _rusf_packets: '99',
-                }),
-            ),
-        ).toEqual([
-            { type: 'wsb', quantity: 2 },
-            { type: 'wsbp', quantity: 3 },
-            { type: 'rusf', quantity: 28 },
-        ]);
-    });
-
     it('reads the _selected_ fields of the assistance forms', () => {
         expect(
             rationsOf(
@@ -260,14 +195,19 @@ describe('several rations given at one visit', () => {
                 }),
             ),
         ).toEqual([{ type: 'wsb', quantity: 3 }]);
+    });
+
+    it('reads the _selected_ fields before ration_repeat', () => {
+        // Modelled on QA entity 6799's assistance form (88).
         expect(
             rationsOf(
-                form('wfp_coda_medical_visit_PBWG', {
+                form('wfp_coda_pbwg_assistance', {
+                    ration_repeat: JSON.stringify([repeated('wsb', '5')]),
                     _selected_wsb: 'wsb',
-                    _wsb_packets: '20',
+                    _wsb_packets: '5',
                 }),
             ),
-        ).toEqual([{ type: 'wsb', quantity: 20 }]);
+        ).toEqual([{ type: 'wsb', quantity: 5 }]);
     });
 
     it('reads the totals of the rations selected on the child assistance forms', () => {
