@@ -73,6 +73,43 @@ const submissionQuantity = (values: any, moved: number): FoodQuantity => {
     };
 };
 
+// Packing of a commodity, as last recorded on its food_item_stock
+// submissions: used to convert the sachets distributed to the beneficiaries,
+// only counted in sachets, to boxes, kg and metric tons.
+interface FoodPacking {
+    // Sachets per box/carton; null for the items not packed in boxes.
+    sachetsPerBox: number | null;
+    // Weight of one sachet/packet in kg; null when no weight was recorded.
+    kgPerSachet: number | null;
+}
+
+const packingOf = (values: any, moved: number): FoodPacking => {
+    const sachets = Number(values?.total_packets) || moved;
+    const sachetsPerBox = Number(values?.packaging_size);
+    const kg = Number(values?.total_weight);
+    return {
+        sachetsPerBox: values?.unit && sachetsPerBox > 0 ? sachetsPerBox : null,
+        kgPerSachet: kg > 0 && sachets > 0 ? kg / sachets : null,
+    };
+};
+
+// Quantity of `sachets` packed as `packing`: in boxes/cartons, kg and metric
+// tons (kg / 1000), 0 kg when the weight of a sachet is unknown.
+const sachetsQuantity = (
+    sachets: number,
+    packing: FoodPacking | undefined,
+): FoodQuantity => {
+    const kg = packing?.kgPerSachet ? sachets * packing.kgPerSachet : 0;
+    return {
+        sachets,
+        boxes: packing?.sachetsPerBox
+            ? packInBoxes(0, sachets, packing.sachetsPerBox)
+            : null,
+        kg,
+        mt: kg / 1000,
+    };
+};
+
 const addQuantities = (a: FoodQuantity, b: FoodQuantity): FoodQuantity => ({
     sachets: a.sachets + b.sachets,
     boxes: a.boxes && b.boxes ? addBoxes(a.boxes, b.boxes) : null,
@@ -80,5 +117,11 @@ const addQuantities = (a: FoodQuantity, b: FoodQuantity): FoodQuantity => ({
     mt: a.mt + b.mt,
 });
 
-export { noQuantity, submissionQuantity, addQuantities };
-export type { FoodQuantity, FoodBoxes };
+export {
+    noQuantity,
+    submissionQuantity,
+    addQuantities,
+    packingOf,
+    sachetsQuantity,
+};
+export type { FoodQuantity, FoodBoxes, FoodPacking };

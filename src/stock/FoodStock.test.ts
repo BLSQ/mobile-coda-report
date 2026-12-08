@@ -223,7 +223,9 @@ describe('processFoodStockData', () => {
         expect(
             (global as any).Android.loadStockLedgerItems,
         ).toHaveBeenCalledWith('5846');
-        expect(items.map(item => [item.item, item.distributed])).toEqual([
+        expect(
+            items.map(item => [item.item, item.distributed.sachets]),
+        ).toEqual([
             ['Super Cerial Plus/ WSB+', 8],
             [WSBP, 0],
             [LNS_MQ, 0],
@@ -324,6 +326,52 @@ describe('processFoodStockData', () => {
         });
     });
 
+    it('converts the distributions with the last packing of the item', () => {
+        (global as any).Android.loadForms = () =>
+            JSON.stringify([
+                // Older packing, replaced by the next receptions.
+                submission('r0', '2026-08-01', {
+                    activity: 'receive',
+                    commodity: 'wsb',
+                    packaging_size: '10',
+                    total_packets: '10',
+                    total_wsb: '10',
+                    total_weight: '10',
+                }),
+                submission('r1', '2026-09-02', {
+                    activity: 'receive',
+                    commodity: 'wsb',
+                    unit: 'box_carton',
+                    packaging_size: '3',
+                    total_packets: '30',
+                    total_wsb: '30',
+                    total_weight: '45',
+                }),
+                // No weight recorded: the last weight of a sachet is kept.
+                submission('r2', '2026-09-03', {
+                    activity: 'receive',
+                    commodity: 'wsb',
+                    packaging_size: '5',
+                    total_wsb: '20',
+                }),
+                // After the period: not used.
+                submission('r3', '2026-10-02', {
+                    activity: 'receive',
+                    commodity: 'wsb',
+                    packaging_size: '100',
+                    total_wsb: '100',
+                    total_weight: '1000',
+                }),
+            ]);
+        // 8 sachets distributed: 1 box of 5 + 3 sachets, 1.5 kg each.
+        expect(itemNamed('Super Cerial Plus/ WSB+').distributed).toEqual({
+            sachets: 8,
+            boxes: { full: 1, looseSachets: 3, sachetsPerBox: 5 },
+            kg: 12,
+            mt: 0.012,
+        });
+    });
+
     it('counts the distributions of an item without opening stock', () => {
         (global as any).Android.loadStockLedgerItems = () =>
             JSON.stringify([
@@ -338,7 +386,7 @@ describe('processFoodStockData', () => {
         expect(itemNamed(RUSF)).toMatchObject({
             item: RUSF,
             opening: 0,
-            distributed: 14,
+            distributed: { sachets: 14, boxes: null, kg: 0, mt: 0 },
             end: -14,
             batches: [],
         });
@@ -361,7 +409,7 @@ describe('processFoodStockData', () => {
         items.forEach(item =>
             expect(item).toMatchObject({
                 opening: 0,
-                distributed: 0,
+                distributed: { sachets: 0 },
                 end: 0,
                 received: noQuantity(),
                 lost: { total: noQuantity() },

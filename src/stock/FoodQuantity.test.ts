@@ -1,4 +1,10 @@
-import { addQuantities, noQuantity, submissionQuantity } from './FoodQuantity';
+import {
+    addQuantities,
+    noQuantity,
+    packingOf,
+    sachetsQuantity,
+    submissionQuantity,
+} from './FoodQuantity';
 
 describe('submissionQuantity', () => {
     it('takes the quantities computed by the form', () => {
@@ -136,5 +142,40 @@ describe('addQuantities', () => {
                 mt: 1.15,
             }).boxes,
         ).toBeNull();
+    });
+});
+
+describe('sachetsQuantity', () => {
+    it('converts sachets with the packing recorded on a submission', () => {
+        // 9 packets of CSB++ per box, 13.5 kg a box.
+        const packing = packingOf(
+            {
+                unit: 'box_carton',
+                packaging_size: '9',
+                total_packets: '31113',
+                total_weight: '46669.5',
+            },
+            31113,
+        );
+        expect(packing).toEqual({ sachetsPerBox: 9, kgPerSachet: 1.5 });
+        expect(sachetsQuantity(20, packing)).toEqual({
+            sachets: 20,
+            boxes: { full: 2, looseSachets: 2, sachetsPerBox: 9 },
+            kg: 30,
+            mt: 0.03,
+        });
+    });
+
+    it('has no boxes nor weight without a packing', () => {
+        expect(packingOf({ total_oil: '4' }, 4)).toEqual({
+            sachetsPerBox: null,
+            kgPerSachet: null,
+        });
+        expect(sachetsQuantity(4, undefined)).toEqual({
+            sachets: 4,
+            boxes: null,
+            kg: 0,
+            mt: 0,
+        });
     });
 });
