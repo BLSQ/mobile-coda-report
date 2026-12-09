@@ -14,6 +14,7 @@ import { IYCFReport } from '../report/IYCFReport';
 import { PBWGIYCFReport } from '../report/PBWG/PBWGIYCFReport';
 import { countryConfig } from './country';
 import Form from '../entity/Form';
+import { physiologyStatusOf } from '../utils/DataByCategory';
 
 // This file is the one place a different project swaps in its own
 // beneficiary types, programs and reports — App.tsx itself doesn't know
@@ -98,7 +99,7 @@ const pbwgERegister = (key: string): ReportOption => ({
             context.program,
             context.entities?.filter(
                 (entity: any) =>
-                    entity?.profile?.values?.physiology_status ===
+                    physiologyStatusOf(entity, context.endDate) ===
                     context.physiologyStatus,
             ),
             context.startDate,

@@ -279,7 +279,7 @@ const isExitingVisit = (values: any) =>
     values?.continuing_at_facility === 'no';
 
 // The fields giving why the beneficiary doesn't continue: most forms write
-const EXIT_REASON_FIELDS = ['reason_not_continue', 'reasons_not_continuing'];
+const EXIT_REASON_FIELDS = ['reason_not_continue', 'reasons_not_continuing', '_cal_reasons_for_not_continuing'];
 
 // Why the beneficiary doesn't continue in the program at a visit (e.g.
 // 'death', 'transferredout', 'other'), '' when she/he continues.

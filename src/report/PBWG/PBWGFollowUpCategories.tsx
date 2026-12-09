@@ -1,6 +1,7 @@
 import { BeneficiariesFollowup } from '../BeneficiariesFollowup';
 import { agregatedBeneficiaryFolloWup } from '../../utils/DataFilter';
 import { categoryDictionary } from '../../utils/Array';
+import { physiologyStatusOf } from '../../utils/DataByCategory';
 
 const root = {
     width: '100%',
@@ -20,8 +21,7 @@ const PBWGFollowUpCategories = (
 ) => {
     const dateValue = `${startDate.toDateString()} to ${endDate.toDateString()}`;
     let beneficiariesFollowup = entities?.filter(
-        entity =>
-            entity?.profile?.values?.physiology_status === physiologyStatus,
+        entity => physiologyStatusOf(entity, endDate) === physiologyStatus,
     );
     let beneficiaries = agregatedBeneficiaryFolloWup(
         program,

@@ -9,6 +9,7 @@ import {
     isChecked,
     stepsLinkedToProgram,
     isStepLinkedToProgram,
+    dayInPeriod,
 } from './Filter';
 import {
     filterDataOnProgram,
@@ -46,16 +47,54 @@ const pbwgMedicalStatusByCategory: any = {
     'Breastfeeding problems': ['yes', 'no'],
     'Referred for treatment': ['yes', 'no'],
 };
-const profilePhysiologyStatus = (entity: any): string | undefined =>
-    entity.profile?.values?.physiology_status;
+// The fields a visit records a woman's physiology status in, as a status
+// (e.g. physiological_status on the PBWG anthropometric follow up) or as
+// whether she is pregnant. The follow up's is_pregnant is a copy of her
+// profile's, so its are_you_pregnant comes first.
+const PHYSIOLOGY_FIELDS = [
+    'physiological_status',
+    'status_of_woman',
+    'are_you_pregnant',
+    '_new_is_pregnant',
+    'pregnant',
+    'is_pregnant',
+];
+const PHYSIOLOGY_BY_ANSWER: Record<string, string> = {
+    pregnant: 'pregnant',
+    breastfeeding: 'breastfeeding',
+    yes: 'pregnant',
+    no: 'breastfeeding',
+};
 
-// By default a woman's physiology status and age are the ones of her
-// profile; a report can read them elsewhere (e.g. IYCF, from the form).
+// A woman's physiology status (pregnant or breastfeeding) is the one her
+// latest visit records: of the period, or by its end when given (a woman
+// listed for a visit planned in the period may have none in it). Else her
+// profile's, which isn't enough: the app doesn't refresh the copy the
+// report reads when a visit changes it, and a woman giving birth would be
+// counted as breastfeeding back to her admission.
+const physiologyStatusOf = (entity: any, endDate?: Date): string | undefined =>
+    (endDate
+        ? (entity.allVisits ?? entity.visits ?? []).filter((visit: any) =>
+              dayInPeriod(new Date(0), endDate)(visitDayOf(visit)),
+          )
+        : [...(entity.visits ?? [])]
+    )
+        .reverse()
+        .flatMap((visit: any) =>
+            PHYSIOLOGY_FIELDS.map(
+                field => PHYSIOLOGY_BY_ANSWER[visit.values?.[field]],
+            ),
+        )
+        .find(Boolean) ?? entity.profile?.values?.physiology_status;
+
+// By default a woman's physiology status is physiologyStatusOf and her age
+// the one of her profile; a report can read them elsewhere (e.g. IYCF,
+// from the form).
 const admissionPBWGByStatus = (
     entities: Array<any>,
     status: string,
     key: string,
-    physiologyOf: (entity: any) => string | undefined = profilePhysiologyStatus,
+    physiologyOf: (entity: any) => string | undefined = physiologyStatusOf,
     ageOf: (entity: any) => number | undefined = getBeneficiaryAge,
 ) => {
     let pregnant = entities?.filter(
@@ -690,6 +729,7 @@ export {
     admissionChildUnder5ByStatus,
     admissionPBWGByStatus,
     admissionByStatus,
+    physiologyStatusOf,
     sumDataWithCommonKeys,
     childrenUnder5MedicalReport,
     sectionsReport,
