@@ -257,6 +257,10 @@ const visitsDataCured = (entities: Array<Entity>, program?: string) =>
         true,
     );
 
+// The exit of a PBWG woman whose child is no longer alive (see
+// isChildDeathExit).
+const CHILD_DEATH_EXIT = 'exited_child_death';
+
 // The same reason is written in several ways by the forms (e.g.
 // 'transferred_out', 'transferredout' or 'Transferred out'): they are compared
 // lowercase, letters only, and the other names of a reason are aliases.
@@ -264,6 +268,7 @@ const EXIT_REASON_ALIASES: Record<string, string> = {
     dismissedduetocheating: 'dismissalduetocheating',
     dismissal: 'dismissalduetocheating',
     voluntary: 'voluntarywithdrawal',
+    exitedchilddeath: CHILD_DEATH_EXIT,
 };
 
 const normalizedExitReason = (reason: any): string => {
@@ -279,14 +284,29 @@ const isExitingVisit = (values: any) =>
     values?.continuing_at_facility === 'no';
 
 // The fields giving why the beneficiary doesn't continue: most forms write
-const EXIT_REASON_FIELDS = ['reason_not_continue', 'reasons_not_continuing', '_cal_reasons_for_not_continuing'];
+const EXIT_REASON_FIELDS = ['reason_not_continue', 'reasons_not_continuing'];
+
+// The PBWG forms (admission 90, follow ups 84, 85 and 105) record the woman's
+// status in `_new_pbwg_status`: 'pregnant', 'breastfeeding', 'exited_other',
+// or 'exited_child_death' when her child is no longer alive. She then leaves
+// the program without being asked why. Submissions made before the forms
+// recorded it are read with the forms' own rule: `child_alive` is 'no' (or
+// '0' on 105), a question they only ask a woman who isn't pregnant.
+const isChildDeathExit = (values: any) =>
+    values?._new_pbwg_status
+        ? values._new_pbwg_status === CHILD_DEATH_EXIT
+        : ['no', '0'].includes(values?.child_alive);
 
 // Why the beneficiary doesn't continue in the program at a visit (e.g.
-// 'death', 'transferredout', 'other'), '' when she/he continues.
+// 'death', 'transferredout', 'other', CHILD_DEATH_EXIT), '' when she/he
+// continues.
 // One of EXIT_REASON_FIELDS gives it, or `_cal_reasons_for_not_continuing` on
 // the PBWG forms: the label of `reason_for_not_continuing`, which is 'Other'
 // even when the woman continues, so only read on a visit she leaves the program.
 const exitReasonOf = (values: any): string => {
+    if (isChildDeathExit(values)) {
+        return CHILD_DEATH_EXIT;
+    }
     const reason = EXIT_REASON_FIELDS.map(field => values?.[field]).find(
         Boolean,
     );
@@ -347,6 +367,8 @@ export {
     visitsDataCured,
     isCuredVisit,
     exitReasonOf,
+    isChildDeathExit,
+    CHILD_DEATH_EXIT,
     visitsDataByExitReason,
     visitsDataNotContinuing,
     entitiesByStatus,

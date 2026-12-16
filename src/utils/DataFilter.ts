@@ -10,6 +10,7 @@ import {
     visitsDataByStatus,
     isCuredVisit,
     visitsDataByExitReason,
+    CHILD_DEATH_EXIT,
     exitReasonOf,
     isChecked,
     nextVisitDateOf,
@@ -92,6 +93,18 @@ const categoryWithData = (
             admissionTypes =
                 countryConfig.pbwgAdmissionTypesByCategory[category];
     }
+    // A row per exit reason, keyed by it, of the beneficiaries leaving the
+    // program for it.
+    const exitRows = (reasons: Array<string>) =>
+        reasons.map(reason =>
+            admissionByStatus(
+                entityType,
+                visitsDataByExitReason(entities, reason),
+                category,
+                reason,
+                program,
+            ),
+        );
     switch (category) {
         case 'Follow Ups':
             // Counts the beneficiaries, not their visits.
@@ -159,17 +172,13 @@ const categoryWithData = (
                 // BSFP-PBWG's discharges use a dedicated field/vocabulary,
                 // distinct from every other program's cured/death/
                 // defaulter/non_respondent shape above — rendered via
-                // BsfpPbwgDischargeSummary, not the generic Summary().
-                const rowsByValue = (rows: Array<[string, string]>) =>
-                    rows.map(([reason, label]) =>
-                        admissionByStatus(
-                            entityType,
-                            visitsDataByExitReason(entities, reason),
-                            category,
-                            label,
-                            program,
-                        ),
-                    );
+                // BsfpPbwgDischargeSummary, not the generic Summary(). Its
+                // rows are the reasons its admission types list after cured.
+                const reasons: Array<string> =
+                    (admissionTypesByCategoryOverride ??
+                        countryConfig.bsfpPbwgAdmissionTypesByCategory)?.[
+                        category
+                    ] ?? [];
                 mainData[category] = [
                     admissionByStatus(
                         entityType,
@@ -178,13 +187,8 @@ const categoryWithData = (
                         'cured',
                         program,
                     ),
-                    ...rowsByValue(
-                        [
-                            'transferred_out',
-                            'dismissed_due_to_cheating',
-                            'voluntary',
-                            'other',
-                        ].map(reason => [reason, reason]),
+                    ...exitRows(
+                        reasons.filter(reason => reason !== 'cured'),
                     ),
                 ];
                 break;
@@ -237,51 +241,17 @@ const categoryWithData = (
             break;
 
         case 'Other Exits':
-            const withdrawal = visitsDataByExitReason(
-                entities,
+            // The PBWG woman whose child is no longer alive is counted where
+            // the country's report lists it.
+            mainData[category] = exitRows([
                 'voluntarywithdrawal',
-            );
-            const dismissal = visitsDataByExitReason(
-                entities,
-                'dismissalduetocheating',
-            );
-            const transferredout = visitsDataByExitReason(
-                entities,
+                'dismissedduetocheating',
                 'transferredout',
-            );
-            const otherExits = visitsDataByExitReason(entities, 'other');
-
-            mainData[category] = [
-                admissionByStatus(
-                    entityType,
-                    withdrawal,
-                    category,
-                    'voluntarywithdrawal',
-                    program,
-                ),
-                admissionByStatus(
-                    entityType,
-                    dismissal,
-                    category,
-                    'dismissedduetocheating',
-                    program,
-                ),
-                admissionByStatus(
-                    entityType,
-                    transferredout,
-                    category,
-                    'transferredout',
-                    program,
-                ),
-                admissionByStatus(
-                    entityType,
-                    otherExits,
-                    category,
-                    'other',
-                    program,
-                ),
-            ];
-
+                'other',
+                ...(admissionTypes?.includes(CHILD_DEATH_EXIT)
+                    ? [CHILD_DEATH_EXIT]
+                    : []),
+            ]);
             break;
 
         case 'Total':

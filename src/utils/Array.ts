@@ -244,6 +244,7 @@ const categoryDictionary = (key: string) => {
         hyperbilirubinaemiajaundice: 'hyperbilirubinaemia/\nJaundice',
         referred_from_bsfp: 'Referred from BSFP',
         referred_from_iycf: 'Referred from IYCF',
+        exited_child_death: 'Exited child death',
     };
     return keyValues[key];
 };

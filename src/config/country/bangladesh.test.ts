@@ -102,16 +102,23 @@ describe('bangladesh.admissionTypesByCategory', () => {
         );
     });
 
-    it('leaves every other category, and PBWG entirely, the same as South Sudan', () => {
+    it('leaves every other category the same as South Sudan', () => {
         expect(bangladesh.admissionTypesByCategory['Old cases']).toEqual(
             southSudan.admissionTypesByCategory['Old cases'],
         );
         expect(bangladesh.admissionTypesByCategory['Discharges']).toEqual(
             southSudan.admissionTypesByCategory['Discharges'],
         );
-        expect(bangladesh.pbwgAdmissionTypesByCategory).toEqual(
-            southSudan.pbwgAdmissionTypesByCategory,
-        );
+    });
+
+    it('leaves PBWG the same as South Sudan but for the child death exit', () => {
+        expect(bangladesh.pbwgAdmissionTypesByCategory).toEqual({
+            ...southSudan.pbwgAdmissionTypesByCategory,
+            'Other Exits': [
+                ...southSudan.pbwgAdmissionTypesByCategory['Other Exits'],
+                'exited_child_death',
+            ],
+        });
     });
 
     it('does not add any NSEP types to the shared table TSFP/OTP/BSFP also read', () => {
@@ -297,6 +304,7 @@ describe('bangladesh PBWG BSFP support', () => {
                 'dismissed_due_to_cheating',
                 'voluntary',
                 'other',
+                'exited_child_death',
             ],
             Total: ['Total Admissions', 'Follow Ups'],
         });

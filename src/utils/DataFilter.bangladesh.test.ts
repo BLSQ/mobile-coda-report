@@ -6,6 +6,7 @@ import {
 } from './DataFilter';
 import { eRegister } from './DataByCategory';
 import { reportConfig } from '../config/reportConfig';
+import bangladesh from '../config/country/bangladesh';
 
 // The BSFP and NSEP eRegister are Bangladesh's only.
 jest.mock('../config/country', () => ({
@@ -610,5 +611,57 @@ describe('Child dismissed due to cheating in TSFP', () => {
             dismissed: 1,
             eRegister: 'dismissalduetocheating 2026-12-07',
         });
+    });
+});
+
+describe('BSFP PBWG discharges', () => {
+    // A breastfeeding woman whose child is no longer alive at her follow up
+    // (form 105): she leaves without being asked why.
+    const woman: any = {
+        id: 'woman',
+        entityTypeName: 'PBWG',
+        profile: {
+            createdAt: day(-30),
+            values: { physiology_status: 'breastfeeding', age__int__: 25 },
+        },
+        visits: [
+            visit('bsfp_pbwg_visit', -30, {
+                _programme: 'BSFP',
+                admission_type: 'new_case',
+                status_of_woman: 'breastfeeding',
+            }),
+            visit('bsfp_pbwg_followup_visit', -5, {
+                _programme: 'NONE',
+                status_of_woman: 'breastfeeding',
+                child_alive: '0',
+                _new_pbwg_status: 'exited_child_death',
+            }),
+        ],
+    };
+
+    it('counts her in the child death row, not in other', () => {
+        const startDate = new Date(day(-10));
+        const endDate = new Date(day(1));
+        const rows = Object.fromEntries(
+            categoryWithData(
+                entitiesWithVisits([woman], startDate, endDate),
+                'BSFP',
+                'Discharges',
+                startDate,
+                endDate,
+                'PBWG',
+                bangladesh.bsfpPbwgAdmissionTypesByCategory,
+            ).map((row: any) => [row.key, row.over19]),
+        );
+        expect(Object.keys(rows)).toEqual([
+            'cured',
+            'transferred_out',
+            'dismissed_due_to_cheating',
+            'voluntary',
+            'other',
+            'exited_child_death',
+        ]);
+        expect(rows.exited_child_death).toEqual([0, 1]);
+        expect(rows.other).toEqual([0, 0]);
     });
 });

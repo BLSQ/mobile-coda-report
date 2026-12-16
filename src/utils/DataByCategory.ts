@@ -6,6 +6,7 @@ import {
     visitsDataByExitReason,
     visitsDataNotContinuing,
     exitReasonOf,
+    isChildDeathExit,
     isChecked,
     stepsLinkedToProgram,
     isStepLinkedToProgram,
@@ -66,26 +67,56 @@ const PHYSIOLOGY_BY_ANSWER: Record<string, string> = {
     no: 'breastfeeding',
 };
 
+// The physiology status the latest of `visits` recording one gives, with that
+// visit.
+const latestPhysiologyOf = (visits: Array<any>) => {
+    for (const visit of [...visits].reverse()) {
+        const status = PHYSIOLOGY_FIELDS.map(
+            field => PHYSIOLOGY_BY_ANSWER[visit.values?.[field]],
+        ).find(Boolean);
+        if (status) {
+            return { status, visit };
+        }
+    }
+    return undefined;
+};
+
 // A woman's physiology status (pregnant or breastfeeding) is the one her
 // latest visit records: of the period, or by its end when given (a woman
 // listed for a visit planned in the period may have none in it). Else her
 // profile's, which isn't enough: the app doesn't refresh the copy the
 // report reads when a visit changes it, and a woman giving birth would be
 // counted as breastfeeding back to her admission.
-const physiologyStatusOf = (entity: any, endDate?: Date): string | undefined =>
-    (endDate
+// The visit on which she leaves because her child is no longer alive says
+// she isn't pregnant any more, though she may never have breastfed: she keeps
+// the status she had before it. Pregnant when her pregnancy ended with a
+// child not alive, breastfeeding when her child died after it was born.
+const physiologyStatusOf = (
+    entity: any,
+    endDate?: Date,
+): string | undefined => {
+    const visits = endDate
         ? (entity.allVisits ?? entity.visits ?? []).filter((visit: any) =>
               dayInPeriod(new Date(0), endDate)(visitDayOf(visit)),
           )
-        : [...(entity.visits ?? [])]
-    )
-        .reverse()
-        .flatMap((visit: any) =>
-            PHYSIOLOGY_FIELDS.map(
-                field => PHYSIOLOGY_BY_ANSWER[visit.values?.[field]],
+        : [...(entity.visits ?? [])];
+    const last = visits[visits.length - 1];
+    if (last && isChildDeathExit(last.values)) {
+        // Her visits before it, also those before the period.
+        const before = latestPhysiologyOf(
+            (entity.allVisits ?? entity.visits ?? []).filter(
+                (visit: any) =>
+                    new Date(visit.createdAt) < new Date(last.createdAt) &&
+                    !isChildDeathExit(visit.values),
             ),
-        )
-        .find(Boolean) ?? entity.profile?.values?.physiology_status;
+        );
+        if (before) {
+            return before.status;
+        }
+    }
+    const latest = latestPhysiologyOf(visits);
+    return latest?.status ?? entity.profile?.values?.physiology_status;
+};
 
 // By default a woman's physiology status is physiologyStatusOf and her age
 // the one of her profile; a report can read them elsewhere (e.g. IYCF,
@@ -509,8 +540,8 @@ const eRegister = (
     );
     // Cured on a visit done in the period (not one only planning a visit in
     // it), exited on its day.
-    const visits= visitsDoneInPeriod(initialData, startDate, endDate);
-    const cured = visitsDataCured(visits,program).map(entity => ({
+    const visits = visitsDoneInPeriod(initialData, startDate, endDate);
+    const cured = visitsDataCured(visits, program).map(entity => ({
         ...entity,
         exitDate: visitDayOf(entity.visits[0]),
     }));

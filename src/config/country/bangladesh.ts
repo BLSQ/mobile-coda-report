@@ -345,19 +345,25 @@ const admissionTypesByCategory: Record<string, string[]> = {
         'relapse',
     ],
 };
-const { pbwgAdmissionTypesByCategory } = southSudan;
+// PBWG reuses South Sudan's, with the exit of a woman whose child is no
+// longer alive, which only Bangladesh's PBWG forms record.
+const pbwgAdmissionTypesByCategory: Record<string, string[]> = {
+    ...southSudan.pbwgAdmissionTypesByCategory,
+    'Other Exits': [
+        ...southSudan.pbwgAdmissionTypesByCategory['Other Exits'],
+        'exited_child_death',
+    ],
+};
 
 // BSFP-PBWG's report shape, requested explicitly (unlike Child Under 5's
 // BSFP, which reuses NSEP's vocabulary as-is): New admissions/Old cases
 // keyed off admission_type (see BSFP_PBWG_BASE_TYPES above); Discharges
-// keyed off reason_not_continue (cured off the forms' cure) instead — the
-// values below aren't
-// read from this table (DataFilter.ts's categoryWithData 'Discharges' case
-// hardcodes them directly for BSFP+PBWG), they're listed here only so this
-// table documents the report's full shape; Follow Ups/Total reuse the
-// generic form-count logic. Rendered the same way as every other section
-// (ReportPBWGContent), not the cured/defaulter/absentees/non_respondent
-// Summary() every other program's Discharges uses.
+// keyed off reason_not_continue (cured off the forms' cure) instead, plus the
+// exit of a woman whose child is no longer alive (DataFilter.ts's
+// categoryWithData 'Discharges' case reads its rows from here); Follow
+// Ups/Total reuse the generic form-count logic. Rendered the same way as
+// every other section (ReportPBWGContent), not the cured/defaulter/
+// absentees/non_respondent Summary() every other program's Discharges uses.
 const bsfpPbwgAdmissionTypesByCategory: Record<string, string[]> = {
     'Follow Ups': ['Total Follow up'],
     'New admissions': ['new_case'],
@@ -372,6 +378,7 @@ const bsfpPbwgAdmissionTypesByCategory: Record<string, string[]> = {
         'dismissed_due_to_cheating',
         'voluntary',
         'other',
+        'exited_child_death',
     ],
     Total: ['Total Admissions', 'Follow Ups'],
 };
