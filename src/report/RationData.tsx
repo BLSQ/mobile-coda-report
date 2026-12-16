@@ -38,9 +38,8 @@ const DEFAULT_RATION_TYPES: string[] = [
 const RationData = (props: any): any => {
     const { rationTypes, quantityField, ...entities } = props ?? {};
     const types: string[] = rationTypes ?? DEFAULT_RATION_TYPES;
-    // A beneficiary can be given several ration types (e.g. one on the
-    // medical form, another on the assistance form, or several on one
-    // form), so each ration is counted under its own type.
+    // A beneficiary can be given several ration types (e.g. several on one
+    // assistance form), so each ration is counted under its own type.
     const visits = Object.values(entities).flatMap(
         (row: any) => row?.visits ?? [],
     );

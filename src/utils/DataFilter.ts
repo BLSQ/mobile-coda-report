@@ -8,7 +8,9 @@ import {
     dayInPeriod,
     entitiesByStatus,
     visitsDataByStatus,
+    isCuredVisit,
     visitsDataByExitReason,
+    CHILD_DEATH_EXIT,
     exitReasonOf,
     isChecked,
     nextVisitDateOf,
@@ -59,6 +61,7 @@ const filterDataOnProgram = (
         return {
             ...entity,
             visits: visitsLinkedToProgram,
+            allVisits: entity.allVisits ?? entity.visits,
             visitLinkedToProgram:
                 visitsLinkedToProgram && visitsLinkedToProgram[0],
             program: program,
@@ -90,6 +93,18 @@ const categoryWithData = (
             admissionTypes =
                 countryConfig.pbwgAdmissionTypesByCategory[category];
     }
+    // A row per exit reason, keyed by it, of the beneficiaries leaving the
+    // program for it.
+    const exitRows = (reasons: Array<string>) =>
+        reasons.map(reason =>
+            admissionByStatus(
+                entityType,
+                visitsDataByExitReason(entities, reason),
+                category,
+                reason,
+                program,
+            ),
+        );
     switch (category) {
         case 'Follow Ups':
             // Counts the beneficiaries, not their visits.
@@ -142,46 +157,42 @@ const categoryWithData = (
             break;
 
         case 'Discharges':
-            if (entityType === 'PBWG' && program === 'BSFP') {
-                // BSFP-PBWG's discharges use a dedicated field/vocabulary,
-                // distinct from every other program's cured/death/
-                // defaulter/non_respondent shape above — rendered via
-                // BsfpPbwgDischargeSummary, not the generic Summary().
-                const rowsByValue = (rows: Array<[string, string]>) =>
-                    rows.map(([reason, label]) =>
-                        admissionByStatus(
-                            entityType,
-                            visitsDataByExitReason(entities, reason),
-                            category,
-                            label,
-                            program,
-                        ),
-                    );
-                mainData[category] = rowsByValue(
-                    [
-                        'transferred_out',
-                        'dismissed_due_to_cheating',
-                        'voluntary',
-                        'other',
-                    ].map(reason => [reason, reason]),
-                );
-                break;
-            }
             // Read off the E-Register exit so the main report counts the same
-            // absentees/defaulters as the Follow-up report: only beneficiaries
-            // of this program in the period (TSFP and OTP share the same
-            // forms), and only when no other exit (cured, transfer...) wins.
-            const registers = eRegister(
-                entities,
-                program,
-                startDate,
-                endDate,
-                entityType,
-            );
+            // cured/absentees/defaulters as the E-Register and the Follow-up
+            // report: only beneficiaries of this program in the period (TSFP
+            // and OTP share the same forms), and only when no other exit
+            // (death, transfer...) wins.
+            const registers = eRegister(entities,program,startDate,endDate,entityType);
             const exitsOfType = (exitType: string) =>
                 registers
                     .filter((entity: any) => entity?.exit_type === exitType)
                     .map((entity: any) => entity?.exit);
+            const cured = exitsOfType('cured');
+            if (entityType === 'PBWG' && program === 'BSFP') {
+                // BSFP-PBWG's discharges use a dedicated field/vocabulary,
+                // distinct from every other program's cured/death/
+                // defaulter/non_respondent shape above — rendered via
+                // BsfpPbwgDischargeSummary, not the generic Summary(). Its
+                // rows are the reasons its admission types list after cured.
+                const reasons: Array<string> =
+                    (admissionTypesByCategoryOverride ??
+                        countryConfig.bsfpPbwgAdmissionTypesByCategory)?.[
+                        category
+                    ] ?? [];
+                mainData[category] = [
+                    admissionByStatus(
+                        entityType,
+                        cured,
+                        category,
+                        'cured',
+                        program,
+                    ),
+                    ...exitRows(
+                        reasons.filter(reason => reason !== 'cured'),
+                    ),
+                ];
+                break;
+            }
             const allAbsentes = exitsOfType('absentees');
             const defaulted = exitsOfType('defaulters');
             const deathCases = visitsDataByExitReason(entities, 'death');
@@ -190,7 +201,6 @@ const categoryWithData = (
                 'non_respondent__int__',
                 1,
             );
-            const cured = visitsDataByStatus(entities, 'cured__bool__', true);
             mainData[category] = [
                 admissionByStatus(
                     entityType,
@@ -231,51 +241,17 @@ const categoryWithData = (
             break;
 
         case 'Other Exits':
-            const withdrawal = visitsDataByExitReason(
-                entities,
+            // The PBWG woman whose child is no longer alive is counted where
+            // the country's report lists it.
+            mainData[category] = exitRows([
                 'voluntarywithdrawal',
-            );
-            const dismissal = visitsDataByExitReason(
-                entities,
-                'dismissalduetocheating',
-            );
-            const transferredout = visitsDataByExitReason(
-                entities,
+                'dismissedduetocheating',
                 'transferredout',
-            );
-            const otherExits = visitsDataByExitReason(entities, 'other');
-
-            mainData[category] = [
-                admissionByStatus(
-                    entityType,
-                    withdrawal,
-                    category,
-                    'voluntarywithdrawal',
-                    program,
-                ),
-                admissionByStatus(
-                    entityType,
-                    dismissal,
-                    category,
-                    'dismissedduetocheating',
-                    program,
-                ),
-                admissionByStatus(
-                    entityType,
-                    transferredout,
-                    category,
-                    'transferredout',
-                    program,
-                ),
-                admissionByStatus(
-                    entityType,
-                    otherExits,
-                    category,
-                    'other',
-                    program,
-                ),
-            ];
-
+                'other',
+                ...(admissionTypes?.includes(CHILD_DEATH_EXIT)
+                    ? [CHILD_DEATH_EXIT]
+                    : []),
+            ]);
             break;
 
         case 'Total':
@@ -880,15 +856,18 @@ const ABSENT = 1;
 const DEFAULTER = 2;
 
 // The visit a beneficiary missed that counts in the period, with its day:
-// the one planned last (absent), or the one after it too (defaulter, TSFP
-// and OTP only), even when the first was missed in an earlier period.
-// Any visit measured on or after the planned day, even late, is the
-// beneficiary coming back.
+// the one after the visit planned last too, missed in the period
+// (defaulter, TSFP and OTP only), or else the one planned last, missed by
+// the end of the period, even in an earlier one (absent: still absent at
+// the end of the period, until the next visit is missed too). Any visit
+// measured on or after the planned day, even late, is the beneficiary
+// coming back.
 const missedVisitOf = (
     lastPlanned: any,
     measured: Array<any>,
     program: string,
     inPeriod: (day: string) => boolean,
+    endPeriod: string,
 ): { counter: number; day: string } | null => {
     const nextVisitDate = lastPlanned ? nextVisitDateOf(lastPlanned) : '';
     const cameBack = measured.some(
@@ -904,7 +883,9 @@ const missedVisitOf = (
     if (isMissed(secondVisitDate) && inPeriod(secondVisitDate)) {
         return { counter: DEFAULTER, day: secondVisitDate };
     }
-    return inPeriod(nextVisitDate)
+    const defaultedBefore =
+        isMissed(secondVisitDate) && secondVisitDate <= endPeriod;
+    return nextVisitDate <= endPeriod && !defaultedBefore
         ? { counter: ABSENT, day: nextVisitDate }
         : null;
 };
@@ -944,11 +925,11 @@ const defaulterCases = (
         const lastPlanned = [...assistances]
             .reverse()
             .find((visit: any) => nextVisitDateOf(visit) !== '');
-        // A beneficiary who left the program (e.g. death, transferred out)
-        // on or after the visit planned last misses no visit.
+        // A beneficiary who left the program (e.g. death, transferred out,
+        // cured) on or after the visit planned last misses no visit.
         const hasLeft = visits.some(
             (visit: any) =>
-                exitReasonOf(visit?.values) !== '' &&
+                (exitReasonOf(visit?.values) !== '' || isCuredVisit(visit)) &&
                 (!lastPlanned || visitDayOf(visit) >= visitDayOf(lastPlanned)),
         );
         if (hasLeft) {
@@ -960,6 +941,7 @@ const defaulterCases = (
             anthropometrics,
             program,
             inPeriod,
+            endPeriod,
         );
         if (!missed) {
             return [];
@@ -1115,6 +1097,8 @@ export {
     assistanceDataByCategory,
     visitsLinkedToForms,
     defaulterCases,
+    visitDayOf,
+    visitsDoneInPeriod,
     anthropometricForms,
     ABSENT,
     DEFAULTER,

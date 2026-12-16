@@ -172,9 +172,11 @@ const Boxes = ({ boxes }: { boxes: FoodQuantity['boxes'] }) => {
 const QuantityCells = ({
     quantity,
     bold = false,
+    rowSpan,
 }: {
     quantity: FoodQuantity;
     bold?: boolean;
+    rowSpan?: number;
 }) => {
     const cell = {
         ...(bold ? tdTotal : td),
@@ -191,6 +193,7 @@ const QuantityCells = ({
             {UNITS.map((unit, index) => (
                 <td
                     key={unit.key}
+                    rowSpan={rowSpan}
                     style={{
                         ...cell,
                         ...unitTd,
@@ -228,12 +231,12 @@ const MOVEMENTS: {
     { key: 'lostTotal', quantity: row => row.lost.total, bold: true },
 ];
 
-// The item columns, the opening, distributed and end stock in sachets, and
-// the movements split per unit. Distributed comes right after Received.
-const COLUMNS = 6 + 3 + MOVEMENTS.length * UNITS.length;
+// The item columns, the opening and end stock in sachets, and the movements
+// and distributions split per unit. Distributed comes right after Received.
+const COLUMNS = 6 + 2 + (MOVEMENTS.length + 1) * UNITS.length;
 
-// Opening, distributed and end stock of an item, in sachets only: they are
-// not split per batch, so their box size is unknown.
+// Opening and end stock of an item, in sachets only: they are not split per
+// batch, so their box size is unknown.
 const StockCell = ({
     sachets,
     rowSpan,
@@ -247,6 +250,24 @@ const StockCell = ({
     >
         {formatNumber(sachets, 2)}
     </td>
+);
+
+// One header per unit of a quantity group.
+const UnitThs = () => (
+    <>
+        {UNITS.map((unit, index) => (
+            <th
+                key={unit.key}
+                style={{
+                    ...unitTh,
+                    ...(unit.color && { backgroundColor: unit.color }),
+                    ...(index === 0 && groupStart),
+                }}
+            >
+                {unit.label}
+            </th>
+        ))}
+    </>
 );
 
 const SachetsTh = () => <th style={{ ...unitTh, ...groupStart }}>Sachets</th>;
@@ -324,9 +345,7 @@ const FoodItems = ({
                                 Opening stock
                             </th>
                             <GroupTh label="Received" rowSpan={2} />
-                            <th style={{ ...th, ...groupStart }} rowSpan={2}>
-                                Distributed
-                            </th>
+                            <GroupTh label="Distributed" rowSpan={2} />
                             <th
                                 style={{ ...th, ...groupStart }}
                                 colSpan={3 * UNITS.length}
@@ -355,25 +374,12 @@ const FoodItems = ({
                         </tr>
                         <tr>
                             <SachetsTh />
-                            {MOVEMENTS.flatMap(movement => [
-                                ...UNITS.map((unit, index) => (
-                                    <th
-                                        key={`${movement.key}-${unit.key}`}
-                                        style={{
-                                            ...unitTh,
-                                            ...(unit.color && {
-                                                backgroundColor: unit.color,
-                                            }),
-                                            ...(index === 0 && groupStart),
-                                        }}
-                                    >
-                                        {unit.label}
-                                    </th>
-                                )),
-                                ...(movement.key === 'received'
-                                    ? [<SachetsTh key="distributed" />]
-                                    : []),
-                            ])}
+                            {MOVEMENTS.map(movement => (
+                                <Fragment key={movement.key}>
+                                    <UnitThs />
+                                    {movement.key === 'received' && <UnitThs />}
+                                </Fragment>
+                            ))}
                             <SachetsTh />
                         </tr>
                     </thead>
@@ -402,9 +408,12 @@ const FoodItems = ({
                                     rowSpan={rowSpan}
                                 />
                             );
+                            // Not recorded per batch: spans the batch rows,
+                            // converted with the item's last packing.
                             const distributedCells = (
-                                <StockCell
-                                    sachets={item.distributed}
+                                <QuantityCells
+                                    quantity={item.distributed}
+                                    bold
                                     rowSpan={rowSpan}
                                 />
                             );

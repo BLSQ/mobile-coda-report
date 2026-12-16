@@ -60,6 +60,10 @@ const Supplies = ({
     </td>
 );
 
+// The label of a value, or the value itself when it has none, so an
+// admission type or criteria unknown to the dictionary still shows.
+const labelOf = (value: string) => categoryDictionary(value) ?? value;
+
 type Props = {
     beneficiaries: Array<any>;
     program: string | undefined;
@@ -143,14 +147,10 @@ const EregistryBeneficiaries = ({
                                         {beneficiary.address}
                                     </td>
                                     <td style={table}>
-                                        {categoryDictionary(
-                                            beneficiary.admissionType,
-                                        )}
+                                        {labelOf(beneficiary.admissionType)}
                                     </td>
                                     <td style={table}>
-                                        {categoryDictionary(
-                                            beneficiary.admissionChoice,
-                                        )}
+                                        {labelOf(beneficiary.admissionChoice)}
                                     </td>
                                     <td style={table}>{beneficiary.weight}</td>
                                     {physiology === '' && (

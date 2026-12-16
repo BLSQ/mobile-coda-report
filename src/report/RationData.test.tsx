@@ -11,13 +11,12 @@ const quantityOf = (label: string) => {
 
 describe('RationData', () => {
     it('counts each visit under its own ration type', () => {
-        // The medical form gave wsb and the assistance form lns_mq, on the
-        // same day: the beneficiary's first ration type (wsb) must not take
-        // both.
+        // Two assistance visits gave wsb and lns_mq: the beneficiary's first
+        // ration type (wsb) must not take both.
         const beneficiary = {
             ration: 'wsb',
             visits: [
-                { values: { ration_type_tsfp: 'wsb', quantity: 123 } },
+                { values: { ration_type_tsfp: 'wsb', _wsb_packets: '123' } },
                 {
                     values: {
                         ration: 'lns_mq',

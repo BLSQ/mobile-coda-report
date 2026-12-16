@@ -2,17 +2,23 @@ import { sumByAge, sumByAgeOnField, groupBy, getBeneficiaryAge } from './Array';
 import {
     visitsDataByValuesList,
     visitsDataByStatus,
+    visitsDataCured,
     visitsDataByExitReason,
     visitsDataNotContinuing,
     exitReasonOf,
+    isChildDeathExit,
     isChecked,
     stepsLinkedToProgram,
+    isStepLinkedToProgram,
+    dayInPeriod,
 } from './Filter';
 import {
     filterDataOnProgram,
     followUpData,
     visitsLinkedToForms,
     defaulterCases,
+    visitDayOf,
+    visitsDoneInPeriod,
     anthropometricForms,
     ABSENT,
     DEFAULTER,
@@ -42,16 +48,84 @@ const pbwgMedicalStatusByCategory: any = {
     'Breastfeeding problems': ['yes', 'no'],
     'Referred for treatment': ['yes', 'no'],
 };
-const profilePhysiologyStatus = (entity: any): string | undefined =>
-    entity.profile?.values?.physiology_status;
+// The fields a visit records a woman's physiology status in, as a status
+// (e.g. physiological_status on the PBWG anthropometric follow up) or as
+// whether she is pregnant. The follow up's is_pregnant is a copy of her
+// profile's, so its are_you_pregnant comes first.
+const PHYSIOLOGY_FIELDS = [
+    'physiological_status',
+    'status_of_woman',
+    'are_you_pregnant',
+    '_new_is_pregnant',
+    'pregnant',
+    'is_pregnant',
+];
+const PHYSIOLOGY_BY_ANSWER: Record<string, string> = {
+    pregnant: 'pregnant',
+    breastfeeding: 'breastfeeding',
+    yes: 'pregnant',
+    no: 'breastfeeding',
+};
 
-// By default a woman's physiology status and age are the ones of her
-// profile; a report can read them elsewhere (e.g. IYCF, from the form).
+// The physiology status the latest of `visits` recording one gives, with that
+// visit.
+const latestPhysiologyOf = (visits: Array<any>) => {
+    for (const visit of [...visits].reverse()) {
+        const status = PHYSIOLOGY_FIELDS.map(
+            field => PHYSIOLOGY_BY_ANSWER[visit.values?.[field]],
+        ).find(Boolean);
+        if (status) {
+            return { status, visit };
+        }
+    }
+    return undefined;
+};
+
+// A woman's physiology status (pregnant or breastfeeding) is the one her
+// latest visit records: of the period, or by its end when given (a woman
+// listed for a visit planned in the period may have none in it). Else her
+// profile's, which isn't enough: the app doesn't refresh the copy the
+// report reads when a visit changes it, and a woman giving birth would be
+// counted as breastfeeding back to her admission.
+// The visit on which she leaves because her child is no longer alive says
+// she isn't pregnant any more, though she may never have breastfed: she keeps
+// the status she had before it. Pregnant when her pregnancy ended with a
+// child not alive, breastfeeding when her child died after it was born.
+const physiologyStatusOf = (
+    entity: any,
+    endDate?: Date,
+): string | undefined => {
+    const visits = endDate
+        ? (entity.allVisits ?? entity.visits ?? []).filter((visit: any) =>
+              dayInPeriod(new Date(0), endDate)(visitDayOf(visit)),
+          )
+        : [...(entity.visits ?? [])];
+    const last = visits[visits.length - 1];
+    if (last && isChildDeathExit(last.values)) {
+        // Her visits before it, also those before the period.
+        const before = latestPhysiologyOf(
+            (entity.allVisits ?? entity.visits ?? []).filter(
+                (visit: any) =>
+                    new Date(visit.createdAt) < new Date(last.createdAt) &&
+                    !isChildDeathExit(visit.values),
+            ),
+        );
+        if (before) {
+            return before.status;
+        }
+    }
+    const latest = latestPhysiologyOf(visits);
+    return latest?.status ?? entity.profile?.values?.physiology_status;
+};
+
+// By default a woman's physiology status is physiologyStatusOf and her age
+// the one of her profile; a report can read them elsewhere (e.g. IYCF,
+// from the form).
 const admissionPBWGByStatus = (
     entities: Array<any>,
     status: string,
     key: string,
-    physiologyOf: (entity: any) => string | undefined = profilePhysiologyStatus,
+    physiologyOf: (entity: any) => string | undefined = physiologyStatusOf,
     ageOf: (entity: any) => number | undefined = getBeneficiaryAge,
 ) => {
     let pregnant = entities?.filter(
@@ -380,18 +454,38 @@ const medicalReports = (
 // period: the latest one up to the end of the period, so a readmission in
 // the period wins over the first admission and a period with only
 // follow-ups still gets it (e.g. BSFP PBWG, whose registration has no
-// admission type); else the first one after the period.
-const admissionVisitOf = (entity: any, program: string, endDate: Date) => {
+// admission type); else the first one after the period. The follow-up forms
+// copy the admission type (e.g. Bangladesh's Child TSFP follow up): only a
+// visit changing it readmits, the copies would give the follow-up's weight.
+// `programVisits`: all the beneficiary's visits linked to the program.
+const admissionVisitOf = (programVisits: Array<any>, endDate: Date) => {
     const endPeriod = timeStampToDate(endDate.toISOString());
-    const admissions = stepsLinkedToProgram(
-        entity?.visits ?? [],
-        program,
-    ).filter((visit: any) => admissionTypeOf(visit?.values));
+    const admissions = programVisits
+        .filter((visit: any) => admissionTypeOf(visit?.values))
+        .filter(
+            (visit: any, index: number, visits: any[]) =>
+                index === 0 ||
+                admissionTypeOf(visit.values) !==
+                    admissionTypeOf(visits[index - 1].values),
+        );
     const untilEnd = admissions.filter(
         (visit: any) => timeStampToDate(visit?.createdAt) <= endPeriod,
     );
     return untilEnd[untilEnd.length - 1] ?? admissions[0];
 };
+
+// The visit measuring the beneficiary at the admission: the registration or
+// assistance forms admitting it don't, its first anthropometric visit from
+// the admission day on does.
+const admissionMeasureOf = (programVisits: Array<any>, admissionVisit: any) =>
+    admissionVisit &&
+    (programVisits.find(
+        (visit: any) =>
+            anthropometricForms().includes(visit.formFormId) &&
+            timeStampToDate(visit.createdAt) >=
+                timeStampToDate(admissionVisit.createdAt),
+    ) ??
+        admissionVisit);
 
 // The criteria of the admission, as the main report reads it: some forms
 // bake it into the admission type (e.g. Bangladesh's new_case_MUAC).
@@ -444,7 +538,13 @@ const eRegister = (
         'non_respondent__int__',
         1,
     );
-    const cured = visitsDataByStatus(initialData, 'cured__bool__', true);
+    // Cured on a visit done in the period (not one only planning a visit in
+    // it), exited on its day.
+    const visits = visitsDoneInPeriod(initialData, startDate, endDate);
+    const cured = visitsDataCured(visits, program).map(entity => ({
+        ...entity,
+        exitDate: visitDayOf(entity.visits[0]),
+    }));
 
     // The assistance visits of the period, as counted in the main report's
     // Ration table.
@@ -459,8 +559,6 @@ const eRegister = (
         ),
         'id',
     );
-
-    const entitiesById = keyBy(entities, 'id');
 
     let beneficiaries = initialData.map(entity => {
         let discharges: any = {
@@ -534,11 +632,21 @@ const eRegister = (
         const transferToOtp = isTransferredToOtp(entity, program);
         const transferToTsfp = isTransferredToTsfp(entity, program);
         const failureToGainWeight = hasFailedToGainWeight(entity);
-        const admissionVisit = admissionVisitOf(
-            entitiesById[entity.id],
+        // Every visit, not only the period's: the admission is usually
+        // before the period.
+        const programVisits = stepsLinkedToProgram(
+            entity.allVisits ?? [],
             program,
-            endDate,
         );
+        const admissionVisit = admissionVisitOf(programVisits, endDate);
+        // The admission columns are read off the admission visit, else off
+        // the registration when it is the program's: the visits of the
+        // period have no admission type when the admission visit has none.
+        const admission =
+            admissionVisit ??
+            (isStepLinkedToProgram(entity?.profile, program)
+                ? entity.profile
+                : undefined);
         const visits = visitsLinkedToForms(
             startDate,
             endDate,
@@ -546,6 +654,9 @@ const eRegister = (
             anthropometricForms(),
             program,
         );
+        // Without an admission visit, the first visit of the period.
+        const admissionMeasure =
+            admissionMeasureOf(programVisits, admissionVisit) ?? visits[0];
         const assistanceVisits = assistancesById[entity.id]?.visits ?? [];
         const visitSupplies = suppliesByVisit(visits, assistanceVisits);
         const exit = discharges[exitType];
@@ -596,28 +707,16 @@ const eRegister = (
             // outside the period, then off the first visit of the period.
             admissionVisit: admissionVisit,
             weight:
-                admissionVisit?.values?.previous_weight_kgs__decimal__ ||
-                admissionVisit?.values?.weight_kgs ||
-                visits[0]?.values?.previous_weight_kgs__decimal__ ||
-                visits[0]?.values?.weight_kgs,
+                admissionMeasure?.values?.previous_weight_kgs__decimal__ ||
+                admissionMeasure?.values?.weight_kgs,
             muac: muacOf(visits[0]),
-            whzScore:
-                admissionVisit?.values?._whz_score ??
-                visits[0]?.values?._whz_score,
-            admissionType:
-                admissionTypeOf(admissionVisit?.values) ??
-                admissionTypeOf(entity?.visitLinkedToProgram?.values) ??
-                admissionTypeOf(visits[0]?.values) ??
-                admissionTypeOf(entity?.profile?.values),
-            admissionChoice:
-                admissionCriteriaOfVisit(
-                    admissionVisit,
-                    entity?.entityTypeName,
-                    program,
-                ) ??
-                admissionCriteriaOf(entity?.visitLinkedToProgram?.values) ??
-                admissionCriteriaOf(visits[0]?.values) ??
-                admissionCriteriaOf(entity?.profile?.values),
+            whzScore: admissionMeasure?.values?._whz_score,
+            admissionType: admissionTypeOf(admission?.values),
+            admissionChoice: admissionCriteriaOfVisit(
+                admission,
+                entity?.entityTypeName,
+                program,
+            ),
             visit_number: visits.length,
             oedemaStatus:
                 visits[0]?.values?.oedema_severity === '1'
@@ -661,6 +760,7 @@ export {
     admissionChildUnder5ByStatus,
     admissionPBWGByStatus,
     admissionByStatus,
+    physiologyStatusOf,
     sumDataWithCommonKeys,
     childrenUnder5MedicalReport,
     sectionsReport,

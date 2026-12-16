@@ -1,9 +1,4 @@
-import {
-    quantityOf,
-    suppliesGiven,
-    suppliesByVisit,
-    rationsOf,
-} from './Ration';
+import { suppliesGiven, suppliesByVisit, rationsOf } from './Ration';
 
 const visit = (values: Record<string, any>) => ({ values });
 
@@ -60,44 +55,6 @@ describe('suppliesGiven', () => {
                 visit({ ration: 'rusf', _total_number_of_sachets: '' }),
             ]),
         ).toEqual([{ type: 'rusf', quantity: 0 }]);
-    });
-});
-
-describe('the rations of the medical forms', () => {
-    // The medical forms record the ration type as the assistance forms do,
-    // but its quantity in `quantity`.
-    const medical = (ration: string, quantity: number) =>
-        visit({ ration_type_tsfp: ration, quantity });
-
-    it('reads their quantity', () => {
-        expect(quantityOf(medical('wsb', 123), '_wsb_packets')).toBe(123);
-    });
-
-    it('still reads the field of the ration type first', () => {
-        expect(
-            quantityOf(
-                visit({ ration: 'wsb', _wsb_packets: '3', quantity: 9 }),
-                '_wsb_packets',
-            ),
-        ).toBe(3);
-    });
-
-    it('adds them to the rations of the assistance forms', () => {
-        expect(
-            suppliesGiven([
-                medical('wsb', 123),
-                visit({ ration: 'lns_mq', _total_number_of_sachets: '30' }),
-                medical('rusf', 1),
-                visit({
-                    ration_type_tsfp: 'rusf',
-                    _total_number_of_sachets: '14',
-                }),
-            ]),
-        ).toEqual([
-            { type: 'wsb', quantity: 123 },
-            { type: 'lns_mq', quantity: 30 },
-            { type: 'rusf', quantity: 15 },
-        ]);
     });
 });
 
@@ -188,28 +145,6 @@ describe('several rations given at one visit', () => {
         _rusf_packets_rep: ration === 'rusf' ? packets : '0',
     });
 
-    it('reads the ration_repeat group of the medical forms', () => {
-        expect(
-            rationsOf(
-                form('wfp_coda_medical_follow_up_visit_PBWG', {
-                    ration_type: 'RUSF, WSB+, WSB++',
-                    ration_repeat: JSON.stringify([
-                        repeated('wsb', '2'),
-                        repeated('wsbp', '3'),
-                        repeated('rusf', '28'),
-                    ]),
-                    // What the assistance forms read, not the medical ones.
-                    _selected_rusf: 'rusf',
-                    _rusf_packets: '99',
-                }),
-            ),
-        ).toEqual([
-            { type: 'wsb', quantity: 2 },
-            { type: 'wsbp', quantity: 3 },
-            { type: 'rusf', quantity: 28 },
-        ]);
-    });
-
     it('reads the _selected_ fields of the assistance forms', () => {
         expect(
             rationsOf(
@@ -260,14 +195,19 @@ describe('several rations given at one visit', () => {
                 }),
             ),
         ).toEqual([{ type: 'wsb', quantity: 3 }]);
+    });
+
+    it('reads the _selected_ fields before ration_repeat', () => {
+        // Modelled on QA entity 6799's assistance form (88).
         expect(
             rationsOf(
-                form('wfp_coda_medical_visit_PBWG', {
+                form('wfp_coda_pbwg_assistance', {
+                    ration_repeat: JSON.stringify([repeated('wsb', '5')]),
                     _selected_wsb: 'wsb',
-                    _wsb_packets: '20',
+                    _wsb_packets: '5',
                 }),
             ),
-        ).toEqual([{ type: 'wsb', quantity: 20 }]);
+        ).toEqual([{ type: 'wsb', quantity: 5 }]);
     });
 
     it('reads the totals of the rations selected on the child assistance forms', () => {
@@ -335,10 +275,22 @@ describe('several rations given at one visit', () => {
                 form('wfp_coda_pbwg_assistance_followup', {
                     ration_repeat: JSON.stringify([
                         // As saved: 4 weeks, but 2 packets given.
-                        { ration: 'wsb', _sachets_rep: '4', _wsb_packets_rep: '2' },
+                        {
+                            ration: 'wsb',
+                            _sachets_rep: '4',
+                            _wsb_packets_rep: '2',
+                        },
                         // A manual quantity without _<type>_packets_rep.
-                        { ration: 'wsbp', _sachets_rep: '40', manual_quantity: '20' },
-                        { ration: 'rusf', _sachets_rep: '-5.57', quantity_manual: '14' },
+                        {
+                            ration: 'wsbp',
+                            _sachets_rep: '40',
+                            manual_quantity: '20',
+                        },
+                        {
+                            ration: 'rusf',
+                            _sachets_rep: '-5.57',
+                            quantity_manual: '14',
+                        },
                         // Nothing but _sachets_rep left.
                         { ration: 'rutf', _sachets_rep: '35' },
                     ]),
@@ -362,5 +314,117 @@ describe('several rations given at one visit', () => {
                 }),
             ),
         ).toEqual([{ type: 'rusf', quantity: 14 }]);
+    });
+});
+
+// BSFP/NSEP assistance submissions, as found on the QA server.
+describe('rationsOf on the BSFP/NSEP assistance forms', () => {
+    it('reads the proposed rations confirmed, without ration_repeat', () => {
+        // Child BSFP Assistance: proposal of LNS, RUSF and cash confirmed.
+        expect(
+            rationsOf(
+                visit({
+                    _use_proposal: '1',
+                    _rations_active: '0',
+                    opt_out_of_assistance: '0',
+                    _lns_packets: '28',
+                    _wsbp_packets: '0',
+                    _rusf_packets: '14',
+                    _cash_total: '3',
+                    ration_quantity: '42',
+                }),
+            ),
+        ).toEqual([
+            { type: 'lns_mq', quantity: 28 },
+            { type: 'rusf', quantity: 14 },
+            { type: 'cash_voucher', quantity: 3 },
+        ]);
+    });
+
+    it('reads the rations entered in ration_repeat, other included', () => {
+        expect(
+            rationsOf(
+                visit({
+                    _use_proposal: '0',
+                    _rations_active: '1',
+                    _lns_packets: '12',
+                    _wsbp_packets: '0',
+                    _rusf_packets: '0',
+                    _cash_total: '0',
+                    ration_repeat: JSON.stringify([
+                        {
+                            assistance_given: 'in_kind',
+                            ration_given: 'lns_mq',
+                            _lns_packets_rep: '12',
+                        },
+                        {
+                            assistance_given: 'other',
+                            assistance_other_specify: 'LNS- MQ ',
+                            main_other_ration_quantity: '28.0',
+                            main_other_ration_unit: 'sachet',
+                        },
+                    ]),
+                }),
+            ),
+        ).toEqual([
+            { type: 'lns_mq', quantity: 12 },
+            { type: 'LNS- MQ (sachet)', quantity: 28 },
+        ]);
+    });
+
+    it('reads the cash and oil of the PBWG forms', () => {
+        expect(
+            rationsOf(
+                visit({
+                    _rations_active: '0',
+                    _use_proposal: '1',
+                    _wsb_packets: '4',
+                    _wsbp_packets: '0',
+                    _rusf_packets: '0',
+                    _cash_amount: '5',
+                    _oil_total_ml: '500',
+                }),
+            ),
+        ).toEqual([
+            { type: 'wsb', quantity: 4 },
+            { type: 'cash_voucher', quantity: 5 },
+            { type: 'oil_ml', quantity: 500 },
+        ]);
+    });
+
+    it('reads the single assistance of the earlier versions', () => {
+        expect(
+            rationsOf(
+                visit({
+                    assistance_given: 'in_kind',
+                    ration_given: 'lns_mq',
+                    ration_quantity: '28',
+                }),
+            ),
+        ).toEqual([{ type: 'lns_mq', quantity: 28 }]);
+        expect(
+            rationsOf(
+                visit({
+                    assistance_given: 'cash_voucher',
+                    _cash_total: '3',
+                    _lns_packets: '0',
+                    manual_quantity: '3',
+                }),
+            ),
+        ).toEqual([{ type: 'cash_voucher', quantity: 3 }]);
+    });
+
+    it('gives nothing when the beneficiary opted out', () => {
+        expect(
+            rationsOf(
+                visit({
+                    _rations_active: '0',
+                    _use_proposal: '0',
+                    opt_out_of_assistance: '1',
+                    _lns_packets: '0',
+                    _cash_total: '0',
+                }),
+            ),
+        ).toEqual([]);
     });
 });

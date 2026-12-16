@@ -163,6 +163,9 @@ const assistanceFoodItemForms = [
     'wfp_coda_pbwg_assistance_followup',
     'nsep_child_followup_visit',
     'nsep_child_visit',
+    'wfp_coda_medical_visit_PBWG',
+    'wfp_coda_pbwg_assistance',
+    'Child Medical Admission_2_u6',
 ];
 
 // Unlike South Sudan, Bangladesh doesn't use different formFormIds per
@@ -214,8 +217,6 @@ const nsepFollowupForms = ['nsep_child_followup_visit'];
 const nsepAssistanceForms = [
     'nsep_child_visit_assistance',
     'nsep_child_followup_visit_assistance',
-    'bsfp_child_visit',
-    'bsfp_child_followup_visit',
 ];
 
 const formsByCategory: Record<string, Record<string, string[]>> = {
@@ -249,16 +250,13 @@ const formsByCategory: Record<string, Record<string, string[]>> = {
         BSFP: bsfpAdmissionForms.concat(bsfpFollowupForms),
         NSEP: nsepAdmissionForms.concat(nsepFollowupForms),
     },
-    // The medical forms also give rations, besides the assistance forms.
+    // The rations given are read off the assistance forms only: a medical
+    // form only proposes one, which the assistance form confirms or changes.
     rationGiven: {
-        TSFP: childUnder5AssistanceForms.concat(childUnder5MedicalForms),
-        OTP: childUnder5AssistanceForms.concat(childUnder5MedicalForms),
-        BSFP: bsfpAdmissionForms.concat(
-            bsfpFollowupForms.concat(bsfpAssistanceForms),
-        ),
-        NSEP: nsepAdmissionForms.concat(
-            nsepFollowupForms.concat(nsepAssistanceForms),
-        ),
+        TSFP: childUnder5AssistanceForms,
+        OTP: childUnder5AssistanceForms,
+        BSFP: bsfpAssistanceForms,
+        NSEP: nsepAssistanceForms,
     },
     medicals: { TSFP: childUnder5MedicalForms, OTP: childUnder5MedicalForms },
 };
@@ -325,9 +323,10 @@ const pbwgFormsByCategory: Record<string, Record<string, string[]>> = {
         TSFP: pbwgAdmissionForms.concat(pbwgFollowUpForms),
         BSFP: bsfpPbwgAdmissionForms.concat(bsfpPbwgFollowupForms),
     },
-    // The medical forms also give rations, besides the assistance forms.
+    // The rations given are read off the assistance forms only (see
+    // formsByCategory).
     rationGiven: {
-        TSFP: pbwgAssistanceForms.concat(pbwgMedicalForms),
+        TSFP: pbwgAssistanceForms,
         BSFP: bsfpPbwgAdmissionForms.concat(
             bsfpPbwgFollowupForms.concat(bsfpPbwgAssistanceForms),
         ),
@@ -346,18 +345,25 @@ const admissionTypesByCategory: Record<string, string[]> = {
         'relapse',
     ],
 };
-const { pbwgAdmissionTypesByCategory } = southSudan;
+// PBWG reuses South Sudan's, with the exit of a woman whose child is no
+// longer alive, which only Bangladesh's PBWG forms record.
+const pbwgAdmissionTypesByCategory: Record<string, string[]> = {
+    ...southSudan.pbwgAdmissionTypesByCategory,
+    'Other Exits': [
+        ...southSudan.pbwgAdmissionTypesByCategory['Other Exits'],
+        'exited_child_death',
+    ],
+};
 
 // BSFP-PBWG's report shape, requested explicitly (unlike Child Under 5's
 // BSFP, which reuses NSEP's vocabulary as-is): New admissions/Old cases
 // keyed off admission_type (see BSFP_PBWG_BASE_TYPES above); Discharges
-// keyed off reason_not_continue instead — the 4 values below aren't
-// read from this table (DataFilter.ts's categoryWithData 'Discharges' case
-// hardcodes them directly for BSFP+PBWG), they're listed here only so this
-// table documents the report's full shape; Follow Ups/Total reuse the
-// generic form-count logic. Rendered the same way as every other section
-// (ReportPBWGContent), not the cured/defaulter/absentees/non_respondent
-// Summary() every other program's Discharges uses.
+// keyed off reason_not_continue (cured off the forms' cure) instead, plus the
+// exit of a woman whose child is no longer alive (DataFilter.ts's
+// categoryWithData 'Discharges' case reads its rows from here); Follow
+// Ups/Total reuse the generic form-count logic. Rendered the same way as
+// every other section (ReportPBWGContent), not the cured/defaulter/
+// absentees/non_respondent Summary() every other program's Discharges uses.
 const bsfpPbwgAdmissionTypesByCategory: Record<string, string[]> = {
     'Follow Ups': ['Total Follow up'],
     'New admissions': ['new_case'],
@@ -367,10 +373,12 @@ const bsfpPbwgAdmissionTypesByCategory: Record<string, string[]> = {
         'transfer_from_other_tsfp',
     ],
     Discharges: [
+        'cured',
         'transferred_out',
         'dismissed_due_to_cheating',
         'voluntary',
         'other',
+        'exited_child_death',
     ],
     Total: ['Total Admissions', 'Follow Ups'],
 };

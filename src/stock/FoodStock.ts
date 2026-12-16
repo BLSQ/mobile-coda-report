@@ -4,7 +4,14 @@ import FoodStockItem, {
 } from './FoodStockItem';
 import { foodInitialStock } from '../config/country';
 import { callStockBridge } from './StockBridge';
-import { addQuantities, noQuantity, submissionQuantity } from './FoodQuantity';
+import {
+    FoodPacking,
+    addQuantities,
+    noQuantity,
+    packingOf,
+    sachetsQuantity,
+    submissionQuantity,
+} from './FoodQuantity';
 import FAKE_DATA from '../fake/FakeData';
 import FAKE_LOCAL_HF from '../fake/FakeLocalHealthFacility';
 import FAKE_STOCK_FOOD_ITEM from '../fake/FakeStockLedgerItems';
@@ -200,7 +207,6 @@ const noMovements = (): FoodStockMovements => ({
 const emptyItem = (item: string, opening: number) => ({
     item,
     opening,
-    distributed: 0,
     ...noMovements(),
     batches: new Map<string, FoodStockBatch>(),
 });
@@ -248,6 +254,36 @@ const addMovements = (
     }
 };
 
+// Keeps the latest box size and sachet weight recorded for an item: a
+// submission without them (oil, no weight entered) keeps the previous ones.
+const recordPacking = (
+    packings: Map<
+        string,
+        { boxTime: number; kgTime: number; packing: FoodPacking }
+    >,
+    sku: string,
+    time: number,
+    packing: FoodPacking,
+) => {
+    const last = packings.get(sku) ?? {
+        boxTime: -Infinity,
+        kgTime: -Infinity,
+        packing: { sachetsPerBox: null, kgPerSachet: null },
+    };
+    const box = packing.sachetsPerBox != null && time >= last.boxTime;
+    const kg = packing.kgPerSachet != null && time >= last.kgTime;
+    packings.set(sku, {
+        boxTime: box ? time : last.boxTime,
+        kgTime: kg ? time : last.kgTime,
+        packing: {
+            sachetsPerBox: box
+                ? packing.sachetsPerBox
+                : last.packing.sachetsPerBox,
+            kgPerSachet: kg ? packing.kgPerSachet : last.packing.kgPerSachet,
+        },
+    });
+};
+
 const itemOrder = Object.values(COMMODITY_TO_SKU);
 const itemRank = (item: string) => {
     const rank = itemOrder.indexOf(item);
@@ -282,6 +318,12 @@ const processFoodStockData = (
     // Expiry date of each batch, only entered on its reception, which may
     // be before the period.
     const expiryDates = new Map<string, string>();
+    // Last packing recorded for each item up to the end of the period
+    // (sachets per box, weight of a sachet), to convert its distributions.
+    const packings = new Map<
+        string,
+        { boxTime: number; kgTime: number; packing: FoodPacking }
+    >();
 
     loadFoodStockSubmissions(orgUnitId)
         .filter(submission => activityTime(submission) <= end.getTime())
@@ -302,6 +344,15 @@ const processFoodStockData = (
                         toLocalDateString(new Date(expiry)),
                     );
                 }
+                recordPacking(
+                    packings,
+                    sku,
+                    activityTime(submission),
+                    packingOf(
+                        values,
+                        moved.received || moved.transferred || moved.lost,
+                    ),
+                );
                 if (!inPeriod) return;
 
                 if (!items.has(sku)) items.set(sku, emptyItem(sku, 0));
@@ -319,7 +370,9 @@ const processFoodStockData = (
             });
         });
 
-    // Distributions aren't recorded per batch: they only count for the item.
+    // Sachets distributed per item. Distributions aren't recorded per batch:
+    // they only count for the item.
+    const distributed = new Map<string, number>();
     loadDistributions(orgUnitId).forEach(row => {
         const time = ledgerTime(row);
         if (!(time >= start.getTime() && time <= end.getTime())) return;
@@ -327,13 +380,20 @@ const processFoodStockData = (
         if (commodity == null) return;
         const sku = COMMODITY_TO_SKU[commodity];
         if (!items.has(sku)) items.set(sku, emptyItem(sku, 0));
-        items.get(sku)!.distributed += Number(row.value) || 0;
+        distributed.set(
+            sku,
+            (distributed.get(sku) ?? 0) + (Number(row.value) || 0),
+        );
     });
 
     return Array.from(items.values())
         .sort((a, b) => itemRank(a.item) - itemRank(b.item))
         .map(item => ({
             ...item,
+            distributed: sachetsQuantity(
+                distributed.get(item.item) ?? 0,
+                packings.get(item.item)?.packing,
+            ),
             // Stock at the end of the period, once every activity is
             // counted.
             end:
@@ -341,7 +401,7 @@ const processFoodStockData = (
                 item.received.sachets -
                 item.transferred.total.sachets -
                 item.lost.total.sachets -
-                item.distributed,
+                (distributed.get(item.item) ?? 0),
             batches: Array.from(item.batches.values())
                 .map(batch => ({
                     ...batch,

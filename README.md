@@ -59,6 +59,11 @@ The stock form ids of each country are listed in `stockForms` of `src/config/cou
 - Quantities are expressed in sachets, boxes/cartons (+ loose sachets), kg and MT
   (`src/stock/FoodQuantity.ts`). Boxes are computed from `total_packets` and `packaging_size`;
   kg and MT come from `total_weight` and `tonnage` computed by the form.
+- Distributed quantities come from the stock ledger in sachets only (not per batch). They are
+  converted to boxes/cartons, kg and MT with the last packing recorded for the item on its
+  `food_item_stock` submissions up to the end of the period: `packaging_size` for the boxes and
+  `total_weight` / `total_packets` for the weight of a sachet (MT = kg / 1000). Without such a
+  submission, boxes show `-` and the weight 0.
 
 ### Form fields used by the food item report
 

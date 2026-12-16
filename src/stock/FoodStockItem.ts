@@ -33,9 +33,10 @@ interface FoodStockBatch extends FoodStockMovements {
 interface FoodStockItem extends FoodStockMovements {
     readonly item: string;
     readonly opening: number;
-    // Sachets given to the beneficiaries during the assistance visits of the
-    // period, all batches combined.
-    distributed: number;
+    // Given to the beneficiaries during the assistance visits of the period,
+    // all batches combined: counted in sachets, converted to boxes, kg and MT
+    // with the last packing recorded for the item.
+    distributed: FoodQuantity;
     end: number;
     readonly batches: FoodStockBatch[];
 }
