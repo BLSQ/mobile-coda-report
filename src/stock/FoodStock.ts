@@ -12,9 +12,10 @@ import {
     sachetsQuantity,
     submissionQuantity,
 } from './FoodQuantity';
-import FAKE_DATA from '../fake/FakeData';
-import FAKE_LOCAL_HF from '../fake/FakeLocalHealthFacility';
-import FAKE_STOCK_FOOD_ITEM from '../fake/FakeStockLedgerItems';
+import { packagingOf } from './FoodPackaging';
+// import FAKE_DATA from '../fake/FakeData';
+// import FAKE_LOCAL_HF from '../fake/FakeLocalHealthFacility';
+// import FAKE_STOCK_FOOD_ITEM from '../fake/FakeStockLedgerItems';
 
 // One submission of the food_item_stock form, as returned by
 // Android.loadForms(): a single activity (receive, transfer, losses...) on
@@ -171,12 +172,20 @@ const commodityOf = (questionName: string): string | undefined => {
 const ledgerTime = (row: StockLedgerItem) =>
     Number(row.createdAt) || Date.parse(`${row.createdAt}`);
 
+// Size of an oil bottle (oil_bottle_size, in litres) as labelled on the form:
+// 500 ml, 1 L; empty for the other items.
+const bottleSize = (values: any) => {
+    const litres = Number(values?.oil_bottle_size);
+    if (!(litres > 0)) return '';
+    return litres < 1 ? `${litres * 1000} ml` : `${litres} L`;
+};
+
 // Fields separating the batch rows of a food item: a batch packed in
 // different units, packaging or box sizes gets one row per way of packing it.
 const batchFields = (values: any) => ({
     batch: batchNumber(values),
     unit: text(values?.quantity_unit_label) || text(values?.unit),
-    packagingSize: text(values?.packaging_size),
+    packagingSize: bottleSize(values) || text(values?.packaging_size),
     boxSize: text(values?.box_size),
 });
 
@@ -254,35 +263,58 @@ const addMovements = (
     }
 };
 
-// Keeps the latest box size and sachet weight recorded for an item: a
-// submission without them (oil, no weight entered) keeps the previous ones.
+// Latest packing recorded for an item, with the time each of its fields was
+// recorded.
+interface PackingRecord {
+    times: Record<keyof FoodPacking, number>;
+    packing: FoodPacking;
+}
+
+const PACKING_FIELDS: (keyof FoodPacking)[] = [
+    'sachetsPerBox',
+    'kgPerSachet',
+    'litresPerBottle',
+];
+
+// Keeps the latest value of each packing field recorded for an item: a
+// submission without one (oil has no box, no weight entered) keeps the
+// previous one.
 const recordPacking = (
-    packings: Map<
-        string,
-        { boxTime: number; kgTime: number; packing: FoodPacking }
-    >,
+    packings: Map<string, PackingRecord>,
     sku: string,
     time: number,
     packing: FoodPacking,
 ) => {
-    const last = packings.get(sku) ?? {
-        boxTime: -Infinity,
-        kgTime: -Infinity,
-        packing: { sachetsPerBox: null, kgPerSachet: null },
+    const last = packings.get(sku);
+    const record: PackingRecord = {
+        times: { ...last?.times } as PackingRecord['times'],
+        packing: { ...last?.packing } as FoodPacking,
     };
-    const box = packing.sachetsPerBox != null && time >= last.boxTime;
-    const kg = packing.kgPerSachet != null && time >= last.kgTime;
-    packings.set(sku, {
-        boxTime: box ? time : last.boxTime,
-        kgTime: kg ? time : last.kgTime,
-        packing: {
-            sachetsPerBox: box
-                ? packing.sachetsPerBox
-                : last.packing.sachetsPerBox,
-            kgPerSachet: kg ? packing.kgPerSachet : last.packing.kgPerSachet,
-        },
+    PACKING_FIELDS.forEach(field => {
+        const lastTime = last?.times[field] ?? -Infinity;
+        if (packing[field] != null && time >= lastTime) {
+            record.packing[field] = packing[field];
+            record.times[field] = time;
+        } else {
+            record.packing[field] = last?.packing[field] ?? null;
+            record.times[field] = lastTime;
+        }
     });
+    packings.set(sku, record);
 };
+
+// Oil is distributed in ml (oil_ration, _total_oil_ml) but stocked in
+// bottles: the ml distributed are counted in bottles of its last recorded
+// size (1,000 ml are 2 bottles of 500 ml); the other items are distributed
+// in sachets/packets.
+const distributedUnits = (
+    sku: string,
+    quantity: number,
+    packing: FoodPacking | undefined,
+) =>
+    sku === COMMODITY_TO_SKU.oil && packing?.litresPerBottle
+        ? quantity / (packing.litresPerBottle * 1000)
+        : quantity;
 
 const itemOrder = Object.values(COMMODITY_TO_SKU);
 const itemRank = (item: string) => {
@@ -320,10 +352,7 @@ const processFoodStockData = (
     const expiryDates = new Map<string, string>();
     // Last packing recorded for each item up to the end of the period
     // (sachets per box, weight of a sachet), to convert its distributions.
-    const packings = new Map<
-        string,
-        { boxTime: number; kgTime: number; packing: FoodPacking }
-    >();
+    const packings = new Map<string, PackingRecord>();
 
     loadFoodStockSubmissions(orgUnitId)
         .filter(submission => activityTime(submission) <= end.getTime())
@@ -361,6 +390,7 @@ const processFoodStockData = (
                 if (!item.batches.has(key)) {
                     item.batches.set(key, {
                         ...fields,
+                        ...packagingOf(commodity, fields.boxSize),
                         expiryDate: '',
                         ...noMovements(),
                     });
@@ -388,42 +418,47 @@ const processFoodStockData = (
 
     return Array.from(items.values())
         .sort((a, b) => itemRank(a.item) - itemRank(b.item))
-        .map(item => ({
-            ...item,
-            distributed: sachetsQuantity(
+        .map(item => {
+            const packing = packings.get(item.item)?.packing;
+            const given = distributedUnits(
+                item.item,
                 distributed.get(item.item) ?? 0,
-                packings.get(item.item)?.packing,
-            ),
-            // Stock at the end of the period, once every activity is
-            // counted.
-            end:
-                item.opening +
-                item.received.sachets -
-                item.transferred.total.sachets -
-                item.lost.total.sachets -
-                (distributed.get(item.item) ?? 0),
-            batches: Array.from(item.batches.values())
-                .map(batch => ({
-                    ...batch,
-                    expiryDate:
-                        expiryDates.get(
-                            JSON.stringify([item.item, batch.batch]),
-                        ) ?? '',
-                }))
-                .sort(
-                    (a, b) =>
-                        a.batch.localeCompare(b.batch) ||
-                        a.unit.localeCompare(b.unit) ||
-                        a.packagingSize.localeCompare(
-                            b.packagingSize,
-                            undefined,
-                            { numeric: true },
-                        ) ||
-                        a.boxSize.localeCompare(b.boxSize, undefined, {
-                            numeric: true,
-                        }),
-                ),
-        }));
+                packing,
+            );
+            return {
+                ...item,
+                distributed: sachetsQuantity(given, packing),
+                // Stock at the end of the period, once every activity is
+                // counted.
+                end:
+                    item.opening +
+                    item.received.sachets -
+                    item.transferred.total.sachets -
+                    item.lost.total.sachets -
+                    given,
+                batches: Array.from(item.batches.values())
+                    .map(batch => ({
+                        ...batch,
+                        expiryDate:
+                            expiryDates.get(
+                                JSON.stringify([item.item, batch.batch]),
+                            ) ?? '',
+                    }))
+                    .sort(
+                        (a, b) =>
+                            a.batch.localeCompare(b.batch) ||
+                            a.unit.localeCompare(b.unit) ||
+                            a.packagingSize.localeCompare(
+                                b.packagingSize,
+                                undefined,
+                                { numeric: true },
+                            ) ||
+                            a.boxSize.localeCompare(b.boxSize, undefined, {
+                                numeric: true,
+                            }),
+                    ),
+            };
+        });
 };
 
 export { processFoodStockData };

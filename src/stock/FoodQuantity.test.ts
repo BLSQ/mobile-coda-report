@@ -157,7 +157,11 @@ describe('sachetsQuantity', () => {
             },
             31113,
         );
-        expect(packing).toEqual({ sachetsPerBox: 9, kgPerSachet: 1.5 });
+        expect(packing).toEqual({
+            sachetsPerBox: 9,
+            kgPerSachet: 1.5,
+            litresPerBottle: null,
+        });
         expect(sachetsQuantity(20, packing)).toEqual({
             sachets: 20,
             boxes: { full: 2, looseSachets: 2, sachetsPerBox: 9 },
@@ -170,6 +174,7 @@ describe('sachetsQuantity', () => {
         expect(packingOf({ total_oil: '4' }, 4)).toEqual({
             sachetsPerBox: null,
             kgPerSachet: null,
+            litresPerBottle: null,
         });
         expect(sachetsQuantity(4, undefined)).toEqual({
             sachets: 4,

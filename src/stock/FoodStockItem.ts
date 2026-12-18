@@ -1,4 +1,5 @@
 import { FoodQuantity } from './FoodQuantity';
+import { FoodPackaging } from './FoodPackaging';
 
 interface FoodStockMovements {
     received: FoodQuantity;
@@ -18,8 +19,9 @@ interface FoodStockMovements {
 
 // Activities of the period on one batch of a food item, for one way of
 // packing it: rows of the same batch are separated when their unit,
-// packaging or box size differ.
-interface FoodStockBatch extends FoodStockMovements {
+// packaging or box size differ. Its sachet/packet weight and units per carton
+// are the reference ones of its commodity and box size.
+interface FoodStockBatch extends FoodStockMovements, FoodPackaging {
     readonly batch: string;
     // Expiry date of the batch (yyyy-MM-dd), entered when it was received.
     expiryDate: string;
