@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { categoryDictionary } from '../utils/Array';
 import { timeStampToDateString } from '../utils/DateFormatter';
+import { muacOf } from '../utils/DataByCategory';
 
 const table = {
     margin: 'auto',
@@ -40,6 +41,28 @@ const getPageItems = (current: number, total: number): Array<number | null> => {
     });
     return items;
 };
+
+// The quantity of each ration type given, one per line.
+const Supplies = ({
+    supplies,
+}: {
+    supplies?: Array<{ type: string; quantity: number }>;
+}) => (
+    <td style={table}>
+        {supplies?.map(supply => (
+            <div key={supply.type} className="supply">
+                <span className="supply-type">
+                    {categoryDictionary(supply.type) ?? supply.type}:
+                </span>{' '}
+                <span className="supply-quantity">{supply.quantity}</span>
+            </div>
+        ))}
+    </td>
+);
+
+// The label of a value, or the value itself when it has none, so an
+// admission type or criteria unknown to the dictionary still shows.
+const labelOf = (value: string) => categoryDictionary(value) ?? value;
 
 type Props = {
     beneficiaries: Array<any>;
@@ -89,10 +112,11 @@ const EregistryBeneficiaries = ({
                         {physiology === '' && <th style={table}>WHZ</th>}
                         <th style={table}>Status</th>
                         <th style={table}>Visit number</th>
-                        <th style={table}>Exit Date</th>
+                        <th style={table}>Exit/Action Date</th>
                         <th style={table}>Exit Weight</th>
                         <th style={table}>Exit MUAC</th>
                         <th style={table}>Duration(days)</th>
+                        <th style={table}>Supplies given</th>
                     </tr>
                 </thead>
                 <tbody style={table}>
@@ -123,14 +147,10 @@ const EregistryBeneficiaries = ({
                                         {beneficiary.address}
                                     </td>
                                     <td style={table}>
-                                        {categoryDictionary(
-                                            beneficiary.admissionType,
-                                        )}
+                                        {labelOf(beneficiary.admissionType)}
                                     </td>
                                     <td style={table}>
-                                        {categoryDictionary(
-                                            beneficiary.admissionChoice,
-                                        )}
+                                        {labelOf(beneficiary.admissionChoice)}
                                     </td>
                                     <td style={table}>{beneficiary.weight}</td>
                                     {physiology === '' && (
@@ -169,6 +189,9 @@ const EregistryBeneficiaries = ({
                                     <td style={table}>
                                         {beneficiary?.lengthOfStay}
                                     </td>
+                                    <Supplies
+                                        supplies={beneficiary?.supplies}
+                                    />
                                 </tr>
                                 {beneficiary?.visits.map((visit: any) => {
                                     let oedemaStatus = null;
@@ -212,7 +235,7 @@ const EregistryBeneficiaries = ({
                                                 </td>
                                             )}
                                             <td style={table}>
-                                                {visit?.values?.muac}
+                                                {muacOf(visit)}
                                             </td>
 
                                             {physiology === '' && (
@@ -221,7 +244,10 @@ const EregistryBeneficiaries = ({
                                                 </td>
                                             )}
 
-                                            <td style={table} colSpan={7} />
+                                            <td style={table} colSpan={6} />
+                                            <Supplies
+                                                supplies={visit?.supplies}
+                                            />
                                         </tr>
                                     );
                                 })}

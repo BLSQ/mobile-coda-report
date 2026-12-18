@@ -7,6 +7,7 @@ import {
     complicationRows,
     SOUTH_SUDAN_COMPLICATIONS,
 } from './medical';
+import { admissionTypeOf, admissionCriteriaOf } from './admission';
 
 const entityTypeByProgram = (program: string, type: string): string => {
     let entityType = '';
@@ -99,7 +100,7 @@ const assistanceFoodItemForms = [
 ];
 
 const admissionTypesByCategory: Record<string, string[]> = {
-    'Follow Ups': ['Total Follow up'],
+    'Follow Ups': ['Total Follow ups'],
     'New admissions': ['new_case', 'readmission_as_non_respondent', 'relapse'],
     'Old cases': [
         'returned_defaulter',
@@ -113,12 +114,13 @@ const admissionTypesByCategory: Record<string, string[]> = {
         'dismissedduetocheating',
         'transfer_to_sc_itp',
         'transferred_out',
+        'other',
     ],
     Total: ['Total Admissions', 'Follow Ups'],
 };
 
 const pbwgAdmissionTypesByCategory: Record<string, string[]> = {
-    'Follow Ups': ['Total Follow up'],
+    'Follow Ups': ['Total Follow ups'],
     'New admissions': ['new_case', 'readmission_as_non_respondent', 'relapse'],
     'Old cases': [
         'returned_defaulter',
@@ -127,7 +129,12 @@ const pbwgAdmissionTypesByCategory: Record<string, string[]> = {
         'returned_from_sc',
     ],
     Discharges: ['cured', 'death', 'defaulter', 'non_respondent__int__'],
-    'Other Exits': ['transferred_out', 'voluntary_withdrawal', 'dismissal'],
+    'Other Exits': [
+        'transferred_out',
+        'voluntary_withdrawal',
+        'dismissal',
+        'other',
+    ],
     Total: ['Total Admissions', 'Follow Ups'],
 };
 
@@ -328,14 +335,13 @@ const matchAdmissionType = (
     _beneficiaryType?: string | null,
     _program?: string,
 ): AdmissionTypeMatch | null => {
-    const rawType = values?.new_admission_type ?? values?.admission_type;
+    const rawType = admissionTypeOf(values);
     if (rawType !== baseType) {
         return null;
     }
     return {
         baseType,
-        criteria:
-            values?.admission_criteria ?? values?.admission_criteria_yellow,
+        criteria: admissionCriteriaOf(values),
     };
 };
 

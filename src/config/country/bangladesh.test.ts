@@ -102,16 +102,23 @@ describe('bangladesh.admissionTypesByCategory', () => {
         );
     });
 
-    it('leaves every other category, and PBWG entirely, the same as South Sudan', () => {
+    it('leaves every other category the same as South Sudan', () => {
         expect(bangladesh.admissionTypesByCategory['Old cases']).toEqual(
             southSudan.admissionTypesByCategory['Old cases'],
         );
         expect(bangladesh.admissionTypesByCategory['Discharges']).toEqual(
             southSudan.admissionTypesByCategory['Discharges'],
         );
-        expect(bangladesh.pbwgAdmissionTypesByCategory).toEqual(
-            southSudan.pbwgAdmissionTypesByCategory,
-        );
+    });
+
+    it('leaves PBWG the same as South Sudan but for the child death exit', () => {
+        expect(bangladesh.pbwgAdmissionTypesByCategory).toEqual({
+            ...southSudan.pbwgAdmissionTypesByCategory,
+            'Other Exits': [
+                ...southSudan.pbwgAdmissionTypesByCategory['Other Exits'],
+                'exited_child_death',
+            ],
+        });
     });
 
     it('does not add any NSEP types to the shared table TSFP/OTP/BSFP also read', () => {
@@ -194,9 +201,12 @@ describe('bangladesh NSEP support', () => {
 
     it('formsByCategory routes NSEP through both nsep_child_visit and nsep_child_followup_visit, except followUps which is the followup form alone', () => {
         const bothNsepForms = ['nsep_child_visit', 'nsep_child_followup_visit'];
+        // A child moved from NSEP to BSFP gets the NSEP ration on the BSFP forms too.
         const nsepAssistanceForms = [
             'nsep_child_visit_assistance',
             'nsep_child_followup_visit_assistance',
+            'bsfp_child_visit',
+            'bsfp_child_followup_visit',
         ];
         expect(bangladesh.formsByCategory.admission.NSEP).toEqual(
             bothNsepForms,
@@ -289,10 +299,12 @@ describe('bangladesh PBWG BSFP support', () => {
                 'transfer_from_other_tsfp',
             ],
             Discharges: [
+                'cured',
                 'transferred_out',
                 'dismissed_due_to_cheating',
                 'voluntary',
                 'other',
+                'exited_child_death',
             ],
             Total: ['Total Admissions', 'Follow Ups'],
         });
@@ -419,4 +431,19 @@ describe('bangladesh.resolveRationType', () => {
     it('returns undefined when neither field is present', () => {
         expect(bangladesh.resolveRationType?.({})).toBeUndefined();
     });
+});
+
+describe('the forms the rations given are read off', () => {
+    it.each(['formsByCategory', 'pbwgFormsByCategory'] as const)(
+        'are assistance forms only in %s, never a medical form',
+        table => {
+            Object.values(bangladesh[table].rationGiven)
+                .flat()
+                .forEach(form => expect(form).not.toMatch(/medical/i));
+            expect(bangladesh.pbwgFormsByCategory.rationGiven.TSFP).toEqual([
+                'wfp_coda_pbwg_assistance',
+                'wfp_coda_pbwg_assistance_followup',
+            ]);
+        },
+    );
 });

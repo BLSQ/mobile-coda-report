@@ -20,9 +20,10 @@ const getBeneficiaryAge = (beneficiary: any) => {
 const sumByAge = (
     entities: Array<Entity>,
     ageCheck: (age: number) => boolean,
+    ageOf: (beneficiary: any) => number | undefined = getBeneficiaryAge,
 ): number => {
     return sumBy(entities, child => {
-        let age = getBeneficiaryAge(child);
+        let age = ageOf(child);
         if (age != null && ageCheck(age)) {
             return 1;
         }
@@ -30,23 +31,14 @@ const sumByAge = (
     });
 };
 
-const sumByFieldValues = (rows: any[], keyName: string) => {
-    return rows.reduce((value: any, visit: any) => {
-        if (visit?.values[keyName] !== '') {
-            return value + parseFloat(visit?.values[keyName] ?? 0);
-        } else {
-            return value;
-        }
-    }, 0);
-};
-
 const sumByAgeOnField = (
     entities: Array<any>,
     ageCheck: (age: number) => boolean,
     status: string,
+    ageOf: (beneficiary: any) => number | undefined = getBeneficiaryAge,
 ) => {
     return sumBy(entities, child => {
-        let age = getBeneficiaryAge(child);
+        let age = ageOf(child);
         let visitSatus = child[status];
         if (age != null && ageCheck(age)) {
             return visitSatus ?? 0;
@@ -100,9 +92,10 @@ const defaultEmptyDataByCategory = (
 const categoryDictionary = (key: string) => {
     let keyValues: any = {
         new_case: 'New case',
-        new_case_MUAC: 'New admission (MUAC <11.5 cm)',
-        new_case_WHZ: 'New admission (WHZ scores <-3SD)',
-        new_case_MUAC_WHZ: 'New admission (Both WHZ and MUAC)',
+        new_case_MUAC: 'New admission (MUAC 11.5-12.5 cm)/New case',
+        new_case_WHZ: 'New admission (WHZ scores ≥-3SD-<-2SD)/New case',
+        new_case_MUAC_WHZ: 'New admission (Both WHZ and MUAC)/New case',
+        new_case_muac_whz: 'New admission (Both WHZ and MUAC)/New case',
         new_case_OEDEMA: 'New admission (Oedema + or ++)',
         referred_from_other_otp: 'Referred from other OTP by',
         referred_from_other_tsfp: 'Referred from other TSFP by',
@@ -115,6 +108,8 @@ const categoryDictionary = (key: string) => {
         returned_referral: 'Returned Referral',
         readmission_as_non_respondent: 'Readmission as non respondent',
         readmission_non_respondent: 'Readmission as non respondent',
+        readmison_non_respondent: 'Readmission as non respondent',
+        non_repondent_readmiion: 'Readmission as non respondent',
         voluntarywithdrawal: 'Voluntary Withdrawal',
         voluntary_withdrawal: 'Voluntary Withdrawal',
         dismissiedduetocheating: 'Dismissals due to cheating',
@@ -182,8 +177,6 @@ const categoryDictionary = (key: string) => {
         csb1: 'CSB+ and Veg oil',
         csb2: 'CSB++',
         lndf: 'Local Nutrient Dense Food (e.g. Tom Brown)',
-        RUSF: 'RUSF',
-        'CSB++': 'CSB++',
         child_waste: 'Wasted child',
         child_wasted: 'Wasted child',
         returned_from_sc: 'Transfer in from SC',
@@ -198,6 +191,7 @@ const categoryDictionary = (key: string) => {
         weight_loss_2_visits_or_no_weight_gain_in_3_visits__int__:
             'Failure to gain weight',
         dismissedduetocheating: 'Dismissals due to cheating',
+        dismissalduetocheating: 'Dismissals due to cheating',
         transferred_to_otp: 'Referrals to OTP',
         transferred_to_tsfp: 'Transfers to TSFP/Cured',
         referred_for_medical_examination: 'Medical transfers',
@@ -208,7 +202,7 @@ const categoryDictionary = (key: string) => {
         referral_to_sc_itp: 'Referral to SC',
         transfer_to_otp: 'Referral to OTP',
         transfer_to_tsfp: 'Referral to TSFP',
-        breastfeeding: 'Lactating',
+        breastfeeding: 'Breastfeeding',
         pregnant: 'Pregnant',
         returnee: 'Returnee',
         muac: 'MUAC',
@@ -234,17 +228,23 @@ const categoryDictionary = (key: string) => {
         wsb: 'Super Cerial Plus/ WSB+',
         wsbp: 'Super Cerial Plus Plus/ WSB++',
         lns_mq: 'LNS-MQ',
+        lns_sq: 'LNS-SQ',
         measles_status: 'Measles vaccination Status',
         deworming: 'Deworming',
         cash_voucher: 'Cash Voucher',
         in_kind: 'In-kind',
+        oil_ml: 'Oil (ml)',
         new_admission: 'New Admission',
         readmission_after_default: 'Readmission After Default',
         returned_defaulter_old_case: 'Returned Defaulter (Old Case)',
         transferred_from_bsfp_nsep: 'Transferred from BSFP/NSEP',
         transferred_from_tsfp: 'Transferred from TSFP',
+        transferred_cured_otp: 'Transferred (cured) from OTP',
         difficultydrinkingbreastfeeding: 'Difficulty Drinking or Breastfeeding',
         hyperbilirubinaemiajaundice: 'hyperbilirubinaemia/\nJaundice',
+        referred_from_bsfp: 'Referred from BSFP',
+        referred_from_iycf: 'Referred from IYCF',
+        exited_child_death: 'Exited child death',
     };
     return keyValues[key];
 };
@@ -330,7 +330,6 @@ export {
     categoryDictionary,
     sumByAgeOnField,
     defaultEmptyDataByCategory,
-    sumByFieldValues,
     beneficiaryFollowupCategories,
     NON_FOOD_STOCK_ITEMS,
 };

@@ -7,6 +7,7 @@ import {
     complicationRows,
     SOUTH_SUDAN_COMPLICATIONS,
 } from './medical';
+import { admissionTypeOf } from './admission';
 import southSudan from './southSudan';
 import { bsfpnsepAdmissionTypesByCategory } from './bsfpnsep';
 
@@ -70,7 +71,7 @@ const matchAdmissionType = (
 ): AdmissionTypeMatch | null => {
     const criteria = OWN_CRITERIA[baseType];
     if (criteria != null && beneficiaryType === 'Child Under 5') {
-        return values?.admission_type === baseType
+        return admissionTypeOf(values) === baseType
             ? { baseType, criteria }
             : null;
     }
@@ -78,7 +79,7 @@ const matchAdmissionType = (
         // NSEP types carry no separate criteria field — '' here must match
         // the '' NSEP_TYPE_CRITERIA declares for the same baseType below,
         // since a report row only renders when the two agree.
-        return values?.admission_type === baseType
+        return admissionTypeOf(values) === baseType
             ? { baseType, criteria: '' }
             : null;
     }
@@ -90,7 +91,7 @@ const matchAdmissionType = (
         // Checked only when program === 'BSFP': 'new_case' etc. mean
         // something different (and criteria-bearing) for TSFP-PBWG, which
         // must keep falling through to South Sudan's matcher below.
-        return values?.admission_type === baseType
+        return admissionTypeOf(values) === baseType
             ? { baseType, criteria: '' }
             : null;
     }
@@ -162,6 +163,9 @@ const assistanceFoodItemForms = [
     'wfp_coda_pbwg_assistance_followup',
     'nsep_child_followup_visit',
     'nsep_child_visit',
+    'wfp_coda_medical_visit_PBWG',
+    'wfp_coda_pbwg_assistance',
+    'Child Medical Admission_2_u6',
 ];
 
 // Unlike South Sudan, Bangladesh doesn't use different formFormIds per
@@ -209,6 +213,7 @@ const bsfpAssistanceForms = [
 // separate followup form only covers follow-up visits and ration given.
 const nsepAdmissionForms = ['nsep_child_visit'];
 const nsepFollowupForms = ['nsep_child_followup_visit'];
+// NSEP assistance could also come from BSFP forms when a beneficiary moved from NSEP to BSFP
 const nsepAssistanceForms = [
     'nsep_child_visit_assistance',
     'nsep_child_followup_visit_assistance',
@@ -245,15 +250,13 @@ const formsByCategory: Record<string, Record<string, string[]>> = {
         BSFP: bsfpAdmissionForms.concat(bsfpFollowupForms),
         NSEP: nsepAdmissionForms.concat(nsepFollowupForms),
     },
+    // The rations given are read off the assistance forms only: a medical
+    // form only proposes one, which the assistance form confirms or changes.
     rationGiven: {
         TSFP: childUnder5AssistanceForms,
         OTP: childUnder5AssistanceForms,
-        BSFP: bsfpAdmissionForms.concat(
-            bsfpFollowupForms.concat(bsfpAssistanceForms),
-        ),
-        NSEP: nsepAdmissionForms.concat(
-            nsepFollowupForms.concat(nsepAssistanceForms),
-        ),
+        BSFP: bsfpAssistanceForms,
+        NSEP: nsepAssistanceForms,
     },
     medicals: { TSFP: childUnder5MedicalForms, OTP: childUnder5MedicalForms },
 };
@@ -320,6 +323,8 @@ const pbwgFormsByCategory: Record<string, Record<string, string[]>> = {
         TSFP: pbwgAdmissionForms.concat(pbwgFollowUpForms),
         BSFP: bsfpPbwgAdmissionForms.concat(bsfpPbwgFollowupForms),
     },
+    // The rations given are read off the assistance forms only (see
+    // formsByCategory).
     rationGiven: {
         TSFP: pbwgAssistanceForms,
         BSFP: bsfpPbwgAdmissionForms.concat(
@@ -340,18 +345,25 @@ const admissionTypesByCategory: Record<string, string[]> = {
         'relapse',
     ],
 };
-const { pbwgAdmissionTypesByCategory } = southSudan;
+// PBWG reuses South Sudan's, with the exit of a woman whose child is no
+// longer alive, which only Bangladesh's PBWG forms record.
+const pbwgAdmissionTypesByCategory: Record<string, string[]> = {
+    ...southSudan.pbwgAdmissionTypesByCategory,
+    'Other Exits': [
+        ...southSudan.pbwgAdmissionTypesByCategory['Other Exits'],
+        'exited_child_death',
+    ],
+};
 
 // BSFP-PBWG's report shape, requested explicitly (unlike Child Under 5's
 // BSFP, which reuses NSEP's vocabulary as-is): New admissions/Old cases
 // keyed off admission_type (see BSFP_PBWG_BASE_TYPES above); Discharges
-// keyed off reason_not_continue instead — the 4 values below aren't
-// read from this table (DataFilter.ts's categoryWithData 'Discharges' case
-// hardcodes them directly for BSFP+PBWG), they're listed here only so this
-// table documents the report's full shape; Follow Ups/Total reuse the
-// generic form-count logic. Rendered the same way as every other section
-// (ReportPBWGContent), not the cured/defaulter/absentees/non_respondent
-// Summary() every other program's Discharges uses.
+// keyed off reason_not_continue (cured off the forms' cure) instead, plus the
+// exit of a woman whose child is no longer alive (DataFilter.ts's
+// categoryWithData 'Discharges' case reads its rows from here); Follow
+// Ups/Total reuse the generic form-count logic. Rendered the same way as
+// every other section (ReportPBWGContent), not the cured/defaulter/
+// absentees/non_respondent Summary() every other program's Discharges uses.
 const bsfpPbwgAdmissionTypesByCategory: Record<string, string[]> = {
     'Follow Ups': ['Total Follow up'],
     'New admissions': ['new_case'],
@@ -361,10 +373,12 @@ const bsfpPbwgAdmissionTypesByCategory: Record<string, string[]> = {
         'transfer_from_other_tsfp',
     ],
     Discharges: [
+        'cured',
         'transferred_out',
         'dismissed_due_to_cheating',
         'voluntary',
         'other',
+        'exited_child_death',
     ],
     Total: ['Total Admissions', 'Follow Ups'],
 };
@@ -374,7 +388,9 @@ const bsfpPbwgAdmissionTypesByCategory: Record<string, string[]> = {
 // assistanceGiven (DataFilter.ts) only consults this once those 3 come
 // back empty, so it doesn't affect any program that does use one of them.
 const resolveRationType = (values: any): string | undefined =>
-    values?.ration_given ?? values?.assistance_given;
+    values?.ration_given ??
+    values?.assistance_other_specify ??
+    values?.assistance_given;
 
 const yes = (field: string) => is(field, '1');
 
@@ -453,6 +469,17 @@ const childUnder5MedicalSections: MedicalSection[] = [
     },
 ];
 
+// The BSFP and NSEP visit forms book the next visit themselves, so the
+// eRegister reads each as both the visit and its booking.
+const eRegisterVisitForms = [
+    ...bsfpAdmissionForms,
+    ...bsfpFollowupForms,
+    ...nsepAdmissionForms,
+    ...nsepFollowupForms,
+    ...bsfpPbwgAdmissionForms,
+    ...bsfpPbwgFollowupForms,
+];
+
 const bangladesh: CountryConfig = {
     screeningForms,
     formsByCategory,
@@ -461,6 +488,7 @@ const bangladesh: CountryConfig = {
     pbwgAdmissionTypesByCategory,
     bsfpnsepAdmissionTypesByCategory,
     bsfpPbwgAdmissionTypesByCategory,
+    eRegisterVisitForms,
     entityTypeByProgram,
     admissionTypeWithCriteria,
     matchAdmissionType,
