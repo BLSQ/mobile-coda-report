@@ -249,6 +249,22 @@ describe('processFoodStockData', () => {
         expect(wsb.batches).toEqual([]);
     });
 
+    it('shows the reference sachet/packet weight and units per carton of the batch', () => {
+        const [, wsbp, , , , , oil] = process();
+        expect(
+            wsbp.batches.map(batch => [
+                batch.boxSize,
+                batch.unitWeight,
+                batch.unitsPerCarton,
+            ]),
+        ).toEqual([
+            ['', '', ''],
+            ['', '', ''],
+            ['15', '1,500 g', '10 packets'],
+        ]);
+        expect(oil.batches.map(batch => batch.unitWeight)).toEqual(['']);
+    });
+
     it('shows the expiry date of the batch, even received before the period', () => {
         const none = noQuantity();
         // Without total_packets, the commodity quantity is used.
@@ -264,6 +280,9 @@ describe('processFoodStockData', () => {
             unit: 'sachets/packets',
             packagingSize: '150',
             boxSize: '',
+            // Super Cereal without its box size: no reference packaging.
+            unitWeight: '',
+            unitsPerCarton: '',
             received: none,
             transferred: { loanAndBorrowing: five, other: none, total: five },
             lost: {
@@ -389,6 +408,62 @@ describe('processFoodStockData', () => {
             distributed: { sachets: 14, boxes: null, kg: 0, mt: 0 },
             end: -14,
             batches: [],
+        });
+    });
+
+    describe('oil, received in bottles of 500 ml', () => {
+        // 125 bottles of 500 ml weighing 57.5 kg (0.46 kg a bottle), then
+        // 1,500 ml given on the assistance visits.
+        beforeEach(() => {
+            (global as any).Android.getStockValueAt = () => '{}';
+            (global as any).Android.loadForms = () =>
+                JSON.stringify([
+                    submission('o1', '2026-09-05', {
+                        activity: 'receive',
+                        commodity: 'oil',
+                        batch_number: 'O2',
+                        unit: undefined,
+                        quantity_unit_label: 'bottles',
+                        oil_bottle_size: '0.5',
+                        packaging_size: '1',
+                        total_oil: '125',
+                        total_packets: '125',
+                        total_weight: '57.5',
+                    }),
+                ]);
+            (global as any).Android.loadStockLedgerItems = () =>
+                JSON.stringify([
+                    ledger(
+                        'oil_ration',
+                        'PBWG TSFP Assistance',
+                        1000,
+                        'SUBTRACT',
+                        '2026-09-10',
+                    ),
+                    ledger(
+                        '_total_oil_ml',
+                        'PBWG TSFP Assistance Follow Up',
+                        500,
+                        'SUBTRACT',
+                        '2026-09-24',
+                    ),
+                ]);
+        });
+
+        it('shows the bottle size as its packaging size', () => {
+            expect(itemNamed('Oil').batches.map(b => b.packagingSize)).toEqual([
+                '500 ml',
+            ]);
+        });
+
+        it('counts the ml distributed in bottles of its size', () => {
+            expect(itemNamed('Oil')).toMatchObject({
+                received: { sachets: 125 },
+                distributed: { sachets: 3, boxes: null },
+                end: 122,
+            });
+            // 3 bottles of 0.46 kg.
+            expect(itemNamed('Oil').distributed.kg).toBeCloseTo(1.38);
         });
     });
 

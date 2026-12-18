@@ -81,15 +81,20 @@ interface FoodPacking {
     sachetsPerBox: number | null;
     // Weight of one sachet/packet in kg; null when no weight was recorded.
     kgPerSachet: number | null;
+    // Size of an oil bottle in litres (oil_bottle_size: 0.5 or 1); null for
+    // the other items.
+    litresPerBottle: number | null;
 }
 
 const packingOf = (values: any, moved: number): FoodPacking => {
     const sachets = Number(values?.total_packets) || moved;
     const sachetsPerBox = Number(values?.packaging_size);
     const kg = Number(values?.total_weight);
+    const litres = Number(values?.oil_bottle_size);
     return {
         sachetsPerBox: values?.unit && sachetsPerBox > 0 ? sachetsPerBox : null,
         kgPerSachet: kg > 0 && sachets > 0 ? kg / sachets : null,
+        litresPerBottle: litres > 0 ? litres : null,
     };
 };
 

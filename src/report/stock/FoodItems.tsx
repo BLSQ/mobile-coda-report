@@ -45,6 +45,8 @@ const ROW_COLUMNS = [
     { label: 'Unit', width: 120, pinned: false },
     { label: 'Packaging size', width: 105, pinned: false },
     { label: 'Box size', width: 60, pinned: true },
+    { label: 'Sachet/​packet weight', width: 75, pinned: false },
+    { label: 'Units per box/carton', width: 95, pinned: false },
 ];
 
 const columnsWidth = (columns: typeof ROW_COLUMNS) =>
@@ -233,7 +235,13 @@ const MOVEMENTS: {
 
 // The item columns, the opening and end stock in sachets, and the movements
 // and distributions split per unit. Distributed comes right after Received.
-const COLUMNS = 6 + 2 + (MOVEMENTS.length + 1) * UNITS.length;
+const COLUMNS = ROW_COLUMNS.length + 2 + (MOVEMENTS.length + 1) * UNITS.length;
+
+// The packing columns: the box size, pinned, then the sachet/packet weight
+// and units per carton.
+const PACKING_COLUMN = 5;
+const UNIT_COLUMN = PACKING_COLUMN + 1;
+const UNIT_COLUMNS = ROW_COLUMNS.length - UNIT_COLUMN;
 
 // Opening and end stock of an item, in sachets only: they are not split per
 // batch, so their box size is unknown.
@@ -440,8 +448,22 @@ const FoodItems = ({
                                             <td
                                                 style={{
                                                     ...td,
-                                                    ...columnStyle(5),
+                                                    ...columnStyle(
+                                                        PACKING_COLUMN,
+                                                    ),
                                                 }}
+                                            >
+                                                -
+                                            </td>
+                                            <td
+                                                style={{
+                                                    ...td,
+                                                    ...columnStyle(
+                                                        UNIT_COLUMN,
+                                                        UNIT_COLUMNS,
+                                                    ),
+                                                }}
+                                                colSpan={UNIT_COLUMNS}
                                             >
                                                 -
                                             </td>
@@ -503,10 +525,32 @@ const FoodItems = ({
                                             <td
                                                 style={{
                                                     ...td,
-                                                    ...columnStyle(5),
+                                                    ...columnStyle(
+                                                        PACKING_COLUMN,
+                                                    ),
                                                 }}
                                             >
                                                 {batch.boxSize || '-'}
+                                            </td>
+                                            <td
+                                                style={{
+                                                    ...td,
+                                                    ...columnStyle(
+                                                        UNIT_COLUMN,
+                                                    ),
+                                                }}
+                                            >
+                                                {batch.unitWeight || '-'}
+                                            </td>
+                                            <td
+                                                style={{
+                                                    ...td,
+                                                    ...columnStyle(
+                                                        UNIT_COLUMN + 1,
+                                                    ),
+                                                }}
+                                            >
+                                                {batch.unitsPerCarton || '-'}
                                             </td>
                                             {index === 0 && openingCells}
                                             <MovementCells
@@ -531,13 +575,25 @@ const FoodItems = ({
                                             <td
                                                 style={{
                                                     ...tdTotal,
-                                                    ...columnStyle(5),
+                                                    ...columnStyle(
+                                                        PACKING_COLUMN,
+                                                    ),
                                                     backgroundColor:
                                                         trSubtotal.backgroundColor,
                                                 }}
                                             >
                                                 Total
                                             </td>
+                                            <td
+                                                style={{
+                                                    ...td,
+                                                    ...columnStyle(
+                                                        UNIT_COLUMN,
+                                                        UNIT_COLUMNS,
+                                                    ),
+                                                }}
+                                                colSpan={UNIT_COLUMNS}
+                                            />
                                             <MovementCells row={item} />
                                         </tr>
                                     )}
